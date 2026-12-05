@@ -1,57 +1,61 @@
 # Epipolar Geometry Explorer
 
-An interactive lab for UCSB ECE / CMPSC 181. Move a point in a virtual camera rig, see where it lands in each image, and inspect the numbers behind the geometry.
+See how two cameras turn a 3D scene into two images. Move the orange point or change the cameras, then watch the projections update. Built for UCSB ECE / CMPSC 181.
 
-**Students:** open the live explorer, or download [stereo_geometry_explorer.html](./stereo_geometry_explorer.html) and open it locally. It includes the entire app and needs no server or network connection. The 3D viewport uses WebGL 2. On devices without it, the camera images and calculations still work.
+**[Open the live demo](https://vision.ece.ucsb.edu/epipolar/)**
 
-## Five classroom experiments
+![Lesson 3 depth sweep with a 3D scene and both camera images. Camera 1's pixel stays fixed while Camera 2's pixel moves along the purple epipolar line.](docs/epipolar-line.gif)
+
+*In the depth sweep, the orange point moves along Camera 1's ray. It stays at one pixel in Camera 1 and traces the purple line in Camera 2.* [Try Lesson 3](https://vision.ece.ucsb.edu/epipolar/#lesson-3)
+
+## Classroom lessons
 
 | Lesson | What to try |
 | --- | --- |
-| Perspective projection | Move the sphere in depth. Compare its apparent size and its offset from the principal point. |
-| Depth from one image | Move through four candidates on one ray and check that Camera 1's pixel stays fixed. |
-| The epipolar line | Play the depth sweep. Watch the match move along a line in Camera 2, then reveal the epipolar plane. |
-| Epipoles | Compare inward-facing and parallel cameras. Move the object and check whether the epipoles move. |
-| Disparity and depth | Compare the two images and the overlay. Change the baseline, focal length, or simulated pixel error. |
+| [1. Perspective projection](https://vision.ece.ucsb.edu/epipolar/#lesson-1) | Move the point farther away and watch how its image changes. |
+| [2. Depth from one image](https://vision.ece.ucsb.edu/epipolar/#lesson-2) | Slide the point along a ray and see why one pixel can come from many depths. |
+| [3. The epipolar line](https://vision.ece.ucsb.edu/epipolar/#lesson-3) | Play the depth sweep and turn on the epipolar plane. |
+| [4. Epipoles](https://vision.ece.ucsb.edu/epipolar/#lesson-4) | Switch between the camera presets and see where the epipolar lines meet. |
+| [5. Disparity and depth](https://vision.ece.ucsb.edu/epipolar/#lesson-5) | Change the depth, baseline, or focal length and compare the two images. |
 
-**Explore Lab** keeps a separate rig that you can edit with numeric inputs, sliders, or direct dragging. Change view and enlarge a panel without resetting the rig. Click a geometric component, or choose it from the inspector, to see its value.
+In **Explore Lab**, drag the cameras or enter their settings directly. Click a point or camera in the 3D scene to inspect its coordinates. [Open Explore Lab](https://vision.ece.ucsb.edu/epipolar/#lab)
 
-## Run and test
+## Run it locally
 
-Node.js is needed to edit or rebuild the project. The generated HTML is already checked in.
+For offline use, download [`stereo_geometry_explorer.html`](./stereo_geometry_explorer.html) and open it in your browser. The single file contains the app and its assets. The 3D view uses WebGL 2. The camera images and calculations are also available on devices without it.
+
+To work on the source, install Node.js and Python 3, then run these commands in the repo.
 
 ```sh
 npm ci
-npm test
 npm run build
 python3 -m http.server 8765 --bind 127.0.0.1
 ```
 
-Open `http://127.0.0.1:8765`. With the server running and Google Chrome installed, run `npm run test:browser` in another terminal. Set `EXPLORER_URL` to test a different origin or `EXPLORER_BROWSER` to select a Playwright browser channel. The smoke test also opens the standalone file offline.
+Open [localhost:8765](http://127.0.0.1:8765). Run `npm test` for the geometry checks. With the local server running and Chrome installed, run `npm run test:browser` for the interactive lessons, mobile layout, and offline file. Set `EXPLORER_URL` for a different test URL or `EXPLORER_BROWSER` for a different Playwright browser channel.
 
-For a static host, serve `index.html` and `stereo_geometry_explorer.html` together. GitHub Pages serves the root of `main` in this project. Run the build and commit the regenerated HTML with source changes. The app uses relative links at its entry point so it can be served under a lab website path.
+`npm run build` bundles the app into `stereo_geometry_explorer.html`. Commit the regenerated HTML with source changes. GitHub Pages serves `index.html` and the HTML build from the root of `main`.
 
-## Source map
+## Find the code
 
-| Path | Role |
+| File | What’s here |
 | --- | --- |
-| `js/geometry.js` | Pure camera, projection, epipolar and disparity calculations |
-| `js/lessons.js` | Guided experiments, presets, candidate depths, and derived scene data |
-| `js/world.js` | Three.js viewport, orbit controls, selection, and dragging |
-| `js/sensor.js` | Canvas images and disparity overlay projected from the same world vertices |
-| `js/app.js`, `js/readouts.js` | Routing, controls, inspector, and numerical derivations |
-| `explorer.template.html`, `css/explorer.css` | Page structure and styling |
-| `tests/` | Numerical invariants and browser interaction checks |
-| `scripts/build.mjs` | Bundles JavaScript and CSS into one portable HTML file |
+| [`js/geometry.js`](js/geometry.js) | Camera projections, epipoles, epipolar lines, and stereo depth |
+| [`js/lessons.js`](js/lessons.js) | Lesson text, camera presets, and the points on the viewing ray |
+| [`js/world.js`](js/world.js) and [`js/sensor.js`](js/sensor.js) | The 3D scene and the two camera images |
+| [`js/app.js`](js/app.js) and [`js/readouts.js`](js/readouts.js) | Controls, navigation, inspector, and calculation panels |
+| [`explorer.template.html`](explorer.template.html) and [`css/explorer.css`](css/explorer.css) | Page layout and styling |
+| [`tests/`](tests/) and [`scripts/build.mjs`](scripts/build.mjs) | Geometry and browser checks, plus the standalone build |
 
-## Geometry conventions
+<details>
+<summary>Camera and coordinate conventions</summary>
 
-- World and camera axes are right-handed, with $+X$ right, $+Y$ down and $+Z$ forward in the neutral pose. Camera position $C$ is in world units. Yaw, pitch and roll are in degrees. The camera-to-world basis is `Ry(yaw) Rx(pitch) Rz(roll)`. The renderer applies `(x,y,z) → (x,−y,−z)` to enter Three.js coordinates.
-- $R$ maps world directions into the camera frame. $X_c = R(X-C)$, $t = -RC$, and $P = K[R \mid t]$. The normalized ray is $K^{-1}p=(X_c/Z_c,Y_c/Z_c,1)$. Pixel $u$ increases rightward and $v$ downward. The 3D drawing places the virtual image rectangles at a fixed camera depth; the rectangle's extent follows the intrinsics.
-- The relative pose is $R_{21} = R_2R_1^\top$ and $t_{21} = t_2 - R_{21}t_1$. Then $E=[t_{21}]_\times R_{21}$, $F=K_2^{-\top}EK_1^{-1}$, $\ell_2=Fp_1$, and $\ell_1=F^\top p_2$. The inspector reports raw line coefficients and the residual $p_2^\top Fp_1$.
-- Each epipole is the corresponding projection of the other camera's center. A zero homogeneous denominator represents a direction at infinity. Coincident camera centers make the baseline and epipolar geometry undefined. Camera views report when a finite point lies behind the camera or outside its sensor.
-- The horizontal disparity calculation $Z=f_xB/(u_1-u_2)$ uses a signed baseline along camera $+X$ and requires parallel cameras with matching intrinsics. The error control changes the measured disparity while the actual simulated point stays fixed.
+- The neutral world and camera axes are right-handed. Positive X points right, positive Y points down, and positive Z points forward. Positions use world units, and yaw, pitch, and roll use degrees. The camera-to-world basis is `Ry(yaw) Rx(pitch) Rz(roll)`. The renderer maps `(x, y, z)` to `(x, −y, −z)` for Three.js.
+- A 3D point X maps to camera coordinates `Xc = R(X − C)`, where C is the camera center. The projection matrix is `P = K[R | t]` with `t = −RC`. The normalized ray `K⁻¹p` is `(Xc/Zc, Yc/Zc, 1)`. Pixel u increases rightward, and v increases downward. The 3D drawing places each virtual image plane at a fixed depth and sizes it from the camera intrinsics.
+- Relative pose uses `R₂₁ = R₂R₁ᵀ` and `t₂₁ = t₂ − R₂₁t₁`. The essential matrix is `E = [t₂₁]×R₂₁` and the fundamental matrix is `F = K₂⁻ᵀEK₁⁻¹`. The epipolar lines are `ℓ₂ = Fp₁` and `ℓ₁ = Fᵀp₂`. The inspector displays their coefficients and the residual `p₂ᵀFp₁`.
+- An epipole is the projection of the other camera's center. A zero homogeneous denominator represents a point at infinity. Coincident camera centers make the baseline and epipolar geometry undefined. The image panels report when a projection falls outside the sensor or a point lies behind the camera.
+- The disparity formula `Z = fx·B/(u₁ − u₂)` uses a signed baseline along camera +X. It applies to parallel cameras with matching intrinsics. The pixel-error control lets you compare the estimated depth with the point's actual depth.
 
-The explorer extends the original Stereo Geometry Explorer prototype with a shared numerical model, projective camera frames, and guided lessons. Three.js and OrbitControls are bundled locally. See [Third-party notices](THIRD_PARTY_NOTICES.md) and the [Foundations of Computer Vision chapter on stereo vision](https://visionbook.mit.edu/3d_scene_understanding_stereo.html).
+</details>
 
-The header includes the [Vision Research Lab logo](https://vision.ece.ucsb.edu/img/logos/vrl-logo.png).
+Created by Awsaf Rahman. Three.js and OrbitControls are bundled locally. [Third-party notices](THIRD_PARTY_NOTICES.md) · [VRL logo](https://vision.ece.ucsb.edu/img/logos/vrl-logo.png) · [Stereo vision reference](https://visionbook.mit.edu/3d_scene_understanding_stereo.html)
