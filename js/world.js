@@ -119,7 +119,9 @@ export class WorldView {
   }
 
   marker(position, color, key, caption, radius = .072, offset = [9,-12]) {
-    const material = new T.MeshStandardMaterial({color, roughness:.5, emissive:color, emissiveIntensity:.13});
+    const material = key.startsWith("candidate")
+      ? new T.MeshBasicMaterial({color, fog:false, toneMapped:false})
+      : new T.MeshStandardMaterial({color, roughness:.5, emissive:color, emissiveIntensity:.13});
     const object = new T.Mesh(new T.SphereGeometry(radius,16,10),material);
     object.position.copy(three(position));
     object.userData.key = key;
@@ -133,7 +135,8 @@ export class WorldView {
     const rotation = new T.Quaternion().setFromUnitVectors(new T.Vector3(0,0,1),normal);
     const shape = hollow ? new T.RingGeometry(radius*.71,radius,24) : new T.CircleGeometry(radius,24);
     const disk = new T.Mesh(shape,new T.MeshBasicMaterial({
-      color, side:T.DoubleSide, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-2,
+      color, side:T.DoubleSide, fog:false, toneMapped:false,
+      polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-2,
     }));
     const outline = new T.Mesh(new T.RingGeometry(radius,radius+.006,24),new T.MeshBasicMaterial({
       color:"#fff", side:T.DoubleSide, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-2,
@@ -222,7 +225,23 @@ export class WorldView {
           this.label(end,axis+suffix,color);
         }
       }
-      if (layers.rays) this.line([c.C,X],color,"ray"+id,.91);
+      if (layers.rays) {
+        let end=X;
+        if (layers.candidates && candidates.length) {
+          if (i===0 && p[i].p) {
+            // Keep the fixed viewing ray visible through the farthest depth candidate.
+            const depth=Math.max(p[i].local[2],...candidates.map(item=>item.p[i].local[2]));
+            end=atDepth(c,p[i].p,depth+.45);
+          }
+          if (i===1) {
+            for (const item of candidates) {
+              // A sightline passes through both the candidate and its image-plane mark.
+              this.line([c.C,item.X],item.color,"candidate"+item.label,.66);
+            }
+          }
+        }
+        this.line([c.C,end],color,"ray"+id,.91);
+      }
       if (displayLines[i]) {
         for (const coeff of [...model.fans.map(f=>f[i]), l[i]]) {
           const clipped = clipLine(coeff,c.width,c.height);
@@ -238,7 +257,7 @@ export class WorldView {
       const projected = layers.candidates ? candidates.filter(item=>item.p[i].status==="visible") : [];
       if (i===1) {
         projected.forEach((item,j)=>this.imagePoint(c,item.p[i].p,item.color,
-          "candidate"+item.label,item.label+"′",[-4,j%2===0?-20:8],.025));
+          "candidate"+item.label,item.label+"′",[-4,j%2===0?-20:8],.030));
       }
       if (p[i].status==="visible") {
         const caption = i===0 && projected.length ? "p₁ (A–D)" : "p"+suffix;
