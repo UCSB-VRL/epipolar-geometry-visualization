@@ -54,8 +54,15 @@ try {
   await slider(8.65);
   assert.deepEqual((await pixel(1)).split(",").map(Number).map(Math.round),rayPixel.split(",").map(Number).map(Math.round));
   await lesson("The epipolar line",3);
+  assert.match(await page.locator("#sensor-readout1").innerText(),/A–D share one pixel/);
+  assert.match(await page.locator("#sensor-readout2").innerText(),/A–D are separate points on ℓ₂/);
+  for (const letter of "ABCD") {
+    assert.equal(await page.locator("#world .world-labels span:visible").filter({hasText:new RegExp("^"+letter+"′$")}).count(),1);
+  }
+  const fixedFirst=await pixel(1);
   const second=await pixel(2);
   await slider(8.55);
+  assert.deepEqual((await pixel(1)).split(",").map(Number).map(Math.round),fixedFirst.split(",").map(Number).map(Math.round));
   assert.notEqual(await pixel(2),second);
   const plane=page.getByRole("button",{name:"Epipolar plane",exact:true});
   await plane.click();

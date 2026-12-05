@@ -4,16 +4,28 @@ import {cameraPaint, COLORS} from "./lessons.js";
 const place = (ctx, p) => ctx.moveTo(p[0],p[1]);
 const drawTo = (ctx, p) => ctx.lineTo(p[0],p[1]);
 
-function line(ctx, points, color, width, dash = []) {
+function line(ctx, points, color, width) {
   if (!points) return;
   ctx.beginPath();
-  ctx.setLineDash(dash);
   place(ctx,points[0]);
   for (const point of points.slice(1)) drawTo(ctx,point);
   ctx.strokeStyle = color;
   ctx.lineWidth = width;
   ctx.stroke();
-  ctx.setLineDash([]);
+}
+
+function pointLabel(ctx,text,x,y,color,bounds,align="right") {
+  const size = Math.max(21,13/(bounds.cssScale || 1));
+  ctx.font='650 '+size+'px system-ui';
+  const width = ctx.measureText(text).width;
+  const offset = align==="left" ? -width-13 : align==="center" ? -width/2 : 13;
+  const lx = Math.max(5,Math.min(bounds.width-width-5,x+offset));
+  const ly = Math.max(size,Math.min(bounds.height-5,y));
+  ctx.strokeStyle="#fff";
+  ctx.lineWidth=3.5;
+  ctx.strokeText(text,lx,ly);
+  ctx.fillStyle=color;
+  ctx.fillText(text,lx,ly);
 }
 
 function dot(ctx, point, color, radius, label, bounds, labelColor=color, align="right") {
@@ -25,17 +37,7 @@ function dot(ctx, point, color, radius, label, bounds, labelColor=color, align="
   ctx.strokeStyle="#fff";
   ctx.lineWidth=radius<5?1.7:2.8;
   ctx.stroke();
-  if (!label) return;
-  const size = Math.max(21,13/(bounds.cssScale || 1));
-  ctx.font='600 '+size+'px system-ui';
-  const textWidth = ctx.measureText(label).width;
-  const lx = Math.max(5, Math.min(bounds.width - textWidth - 7, align==="left" ? x-textWidth-13 : x+13));
-  const ly = Math.max(size, Math.min(bounds.height-5, y-12));
-  ctx.strokeStyle="#fff";
-  ctx.lineWidth=4;
-  ctx.strokeText(label,lx,ly);
-  ctx.fillStyle=labelColor;
-  ctx.fillText(label,lx,ly);
+  if (label) pointLabel(ctx,label,x,y-12,labelColor,bounds,align);
 }
 
 function polygon(ctx,points,fill) {
@@ -141,7 +143,7 @@ export class SensorView {
 
   draw() {
     if (!this.model) return;
-    const {cameras,p,e,l,fans,X,layers,candidates,oneCamera} = this.model;
+    const {cameras,p,e,l,fans,X,layers,candidates,oneCamera,displayLines} = this.model;
     const i = this.index, c = cameras[i], id = i+1, color = COLORS.camera[i];
     const frame = setup(this.canvas,c);
     if (!frame) return;
@@ -154,39 +156,39 @@ export class SensorView {
     principalPoint(ctx,c);
     this.hits.push({p:[c.cx,c.cy], key:"principal"+id, r:16});
     if (!oneCamera && layers.bodies) drawCamera(ctx,c,cameras[1-i],1-i);
-    if (layers.lines && !oneCamera) {
+    if (displayLines[i]) {
       for (const fan of fans) line(ctx,clipLine(fan[i],c.width,c.height),"#c0a1dc",2);
       line(ctx,clipLine(l[i],c.width,c.height),COLORS.epi,3.0);
       this.line = l[i];
     }
+    const visible = layers.candidates ? candidates.filter(item=>item.p[i].status==="visible") : [];
+    const candidateRadius = Math.max(7,3.8/frame.cssScale);
+    ctx.globalAlpha=visible.length ? .33 : 1;
     drawSphere(ctx,c,X);
-    if (layers.candidates && candidates.length) {
-      const visible = candidates.filter(item=>item.p[i].status==="visible");
-      if (i===0 && visible.length) {
-        const point = visible[0].p[i].p;
-        ctx.beginPath();
-        ctx.arc(point[0],point[1],18,0,Math.PI*2);
-        visible.forEach((item,j) => {
-          ctx.beginPath();
-          ctx.arc(point[0],point[1],18,j*Math.PI/2,(j+1)*Math.PI/2-.07);
-          ctx.strokeStyle=item.color;
-          ctx.lineWidth=4.4;
-          ctx.stroke();
-        });
-        ctx.font='600 '+Math.max(20,13/frame.cssScale)+'px system-ui';
-        ctx.fillStyle=COLORS.ink;
-        ctx.fillText("A–D",Math.max(6,point[0]-65),Math.max(23,point[1]-19));
-        this.hits.push({p:point,key:"candidateA",r:26});
-      } else {
-        for (const item of visible) {
-          dot(ctx,item.p[i].p,item.color,6.0,item.label,bounds);
-          this.hits.push({p:item.p[i].p,key:"candidate"+item.label,r:13});
-        }
+    ctx.globalAlpha=1;
+    if (i===1) {
+      for (const item of visible) {
+        const point = item.p[i].p;
+        dot(ctx,point,item.color,candidateRadius,null,bounds);
+        pointLabel(ctx,item.label,point[0],point[1]-candidateRadius-7,item.color,bounds,"center");
+        this.hits.unshift({p:point,key:"candidate"+item.label,r:candidateRadius+4});
       }
     }
     if (p[i].status==="visible") {
-      dot(ctx,p[i].p,color,7.7,id===1?"p₁":"p₂",bounds,color);
-      this.hits.unshift({p:p[i].p,key:"p"+id,r:16});
+      const point=p[i].p;
+      if (i===1 && visible.length) {
+        const radius=candidateRadius+5;
+        ctx.beginPath();
+        ctx.arc(point[0],point[1],radius,0,Math.PI*2);
+        ctx.lineWidth=3.4;
+        ctx.strokeStyle=color;
+        ctx.stroke();
+        pointLabel(ctx,"p₂",point[0],point[1]+radius+Math.max(19,11/frame.cssScale),color,bounds,"center");
+        this.hits.push({p:point,key:"p2",r:radius+5});
+      } else {
+        dot(ctx,point,color,Math.max(7.7,3.8/frame.cssScale),i===0?(visible.length?"p₁ (A–D)":"p₁"):"p₂",bounds);
+        this.hits.unshift({p:point,key:"p"+id,r:16});
+      }
     }
     if (layers.epipoles && !oneCamera && e[i].status==="visible") {
       const point = e[i].p;
@@ -232,7 +234,6 @@ export class DisparityView {
     } else if (p.every(item=>item.status==="visible")) {
       const [a,b] = p.map(item=>item.p);
       const y = Math.max(32,a[1]-49);
-      line(ctx,[[0,a[1]],[c.width,a[1]]],"#9b73be",2,[6,5]);
       line(ctx,[[a[0],a[1]],[a[0],y],[b[0],y],[b[0],b[1]]],COLORS.ink,2.5);
       [a,b].forEach((point,i)=>dot(ctx,point,COLORS.camera[i],9,i===0?"u₁":"u₂",bounds));
       ctx.font="600 22px system-ui";

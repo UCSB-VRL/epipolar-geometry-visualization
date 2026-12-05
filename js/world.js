@@ -9,6 +9,7 @@ import {cameraPaint, COLORS} from "./lessons.js";
 const three = ([x,y,z]) => new T.Vector3(x,-y,-z);
 const world = ({x,y,z}) => [x,-y,-z];
 const camSymbol = ["₁","₂"];
+const overlaps = (a,b) => a[0]<b[2] && a[2]>b[0] && a[1]<b[3] && a[3]>b[1];
 
 // Drawing helpers own no camera geometry; all vertices arrive in world coordinates.
 function mesh(vertices, faces, color, key, opacity) {
@@ -126,14 +127,15 @@ export class WorldView {
     this.label(position,caption,color,offset);
   }
 
-  imagePoint(camera, pixel, color, key, caption, offset) {
+  imagePoint(camera, pixel, color, key, caption, offset, radius = .042, hollow = false) {
     const point = atDepth(camera,pixel,planeDepth);
     const normal = three(fromCamera(camera,[0,0,1])).sub(three(camera.C)).normalize();
     const rotation = new T.Quaternion().setFromUnitVectors(new T.Vector3(0,0,1),normal);
-    const disk = new T.Mesh(new T.CircleGeometry(.042,24),new T.MeshBasicMaterial({
+    const shape = hollow ? new T.RingGeometry(radius*.71,radius,24) : new T.CircleGeometry(radius,24);
+    const disk = new T.Mesh(shape,new T.MeshBasicMaterial({
       color, side:T.DoubleSide, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-2,
     }));
-    const outline = new T.Mesh(new T.RingGeometry(.042,.052,24),new T.MeshBasicMaterial({
+    const outline = new T.Mesh(new T.RingGeometry(radius,radius+.006,24),new T.MeshBasicMaterial({
       color:"#fff", side:T.DoubleSide, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-2,
     }));
     for (const part of [disk,outline]) {
@@ -163,7 +165,7 @@ export class WorldView {
     }
     this.labels.replaceChildren();
     this.markers = [];
-    const {cameras, X, p, e, l, candidates, layers, oneCamera} = model;
+    const {cameras, X, p, e, l, candidates, layers, oneCamera, displayLines} = model;
     this.grid.visible = layers.grid;
     const count = oneCamera ? 1 : 2;
     if (layers.worldAxes) {
@@ -201,8 +203,8 @@ export class WorldView {
         this.solid(corners,[[0,1,2,3]],color,"plane"+id,.12);
         this.line([...corners,corners[0]],color,"plane"+id,.96);
         for (const [a,b] of [
-          [[c.cx,0],[c.cx,c.height]], [[0,c.cy],[c.width,c.cy]],
-        ]) this.line([atDepth(c,a,planeDepth),atDepth(c,b,planeDepth)],color,"plane"+id,.42,true);
+          [[c.cx,c.cy-11],[c.cx,c.cy+11]], [[c.cx-11,c.cy],[c.cx+11,c.cy]],
+        ]) this.line([atDepth(c,a,planeDepth),atDepth(c,b,planeDepth)],color,"plane"+id,.55);
         this.label(corners[0],"I"+suffix,color,[4,-16]);
       }
       if (layers.frustums) {
@@ -221,7 +223,7 @@ export class WorldView {
         }
       }
       if (layers.rays) this.line([c.C,X],color,"ray"+id,.91);
-      if (layers.lines && count===2) {
+      if (displayLines[i]) {
         for (const coeff of [...model.fans.map(f=>f[i]), l[i]]) {
           const clipped = clipLine(coeff,c.width,c.height);
           if (!clipped) continue;
@@ -233,8 +235,15 @@ export class WorldView {
       if (layers.epipoles && count===2 && e[i].status==="visible") {
         this.imagePoint(c,e[i].p,COLORS.epi,"e"+id,"e"+suffix,[7,8]);
       }
+      const projected = layers.candidates ? candidates.filter(item=>item.p[i].status==="visible") : [];
+      if (i===1) {
+        projected.forEach((item,j)=>this.imagePoint(c,item.p[i].p,item.color,
+          "candidate"+item.label,item.label+"′",[-4,j%2===0?-20:8],.025));
+      }
       if (p[i].status==="visible") {
-        this.imagePoint(c,p[i].p,color,"p"+id,"p"+suffix,[7,-17]);
+        const caption = i===0 && projected.length ? "p₁ (A–D)" : "p"+suffix;
+        const hollow = i===1 && projected.length>0;
+        this.imagePoint(c,p[i].p,color,"p"+id,caption,hollow?[7,11]:[7,-17],.042,hollow);
       }
     }
     if (layers.candidates) for (const item of candidates) {
@@ -275,24 +284,46 @@ export class WorldView {
     this.renderer.clear();
     this.renderer.setViewport(left,bottom,width,height);
     this.renderer.render(this.scene,camera);
+    this.placeLabels(camera,this.viewBounds);
+  }
+
+  placeLabels(camera,{left,bottom,width,height}) {
     const screen = p => [left+(p.x+1)*width/2, bottom+(1-p.y)*height/2];
-    for (const {element, position, offset, body} of this.markers) {
+    const markers = this.markers.flatMap(({element,position,offset,body})=>{
       const p = position.clone().project(camera);
       const visible = p.z<1 && p.z>-1 && Math.abs(p.x)<.97 && Math.abs(p.y)<.93;
       element.hidden = !visible;
-      if (!visible) continue;
+      if (!visible) return [];
       const [x,y] = screen(p);
-      if (!body) {
-        element.style.transform = `translate(${x+offset[0]}px,${y+offset[1]}px)`;
-        continue;
+      let obstacle=[x-4,y-4,x+4,y+4];
+      if (body) {
+        const points=body.map(v=>v.clone().project(camera)).filter(v=>v.z>-1 && v.z<1).map(screen);
+        for (const [px,py] of points) obstacle=[Math.min(obstacle[0],px),Math.min(obstacle[1],py),
+          Math.max(obstacle[2],px),Math.max(obstacle[3],py)];
       }
-      const points = body.map(v=>v.clone().project(camera)).filter(v=>v.z>-1 && v.z<1).map(screen);
-      const bottomEdge = Math.max(y,...points.map(p=>p[1]));
-      const topEdge = Math.min(y,...points.map(p=>p[1]));
-      const widthLabel = element.offsetWidth, heightLabel = element.offsetHeight;
-      const tx = Math.max(left+3,Math.min(x-widthLabel/2,left+width-widthLabel-3));
-      const ty = bottomEdge+8+heightLabel<bottom+height ? bottomEdge+8 : topEdge-8-heightLabel;
-      element.style.transform = `translate(${tx}px,${ty}px)`;
+      return [{element,x,y,offset,obstacle,body}];
+    });
+    const blocked=markers.map(marker=>marker.obstacle);
+    for (const {element,x,y,offset,obstacle,body} of markers) {
+      const w=element.offsetWidth, h=element.offsetHeight;
+      const [ax,ay,bx,by]=obstacle;
+      const placements=body
+        ? [[x-w/2,by+7],[x-w/2,ay-h-7],[ax-w-7,y-h/2],[bx+7,y-h/2]]
+        : [[x+offset[0],y+offset[1]],[x+8,y-h-8],[x-w-8,y-h-8],[x+8,y+7],
+           [x-w-8,y+7],[x-w/2,y-2*h-8],[x-w/2,y+h+8]];
+      let placed=false;
+      for (const [px,py] of placements) {
+        const tx=Math.max(left+3,Math.min(px,left+width-w-3));
+        const ty=Math.max(bottom+3,Math.min(py,bottom+height-h-3));
+        const bounds=[tx-2,ty-1,tx+w+2,ty+h+1];
+        if (blocked.some(box=>overlaps(bounds,box))) continue;
+        element.style.transform=`translate(${tx}px,${ty}px)`;
+        blocked.push(bounds);
+        placed=true;
+        break;
+      }
+      // Crowded views retain the geometry and let the inspector name a point on click.
+      element.hidden=!placed;
     }
   }
 

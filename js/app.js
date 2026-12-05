@@ -19,7 +19,7 @@ const layersSpec = [
 function layerDefaults(index, lab=false) {
   return {
     grid:true, worldAxes:false, bodies:true, cameraAxes:false, optical:lab, planes:true,
-    frustums:true, rays:true, baseline:true, epiPlane:false, lines:lab || index>=2,
+    frustums:true, rays:true, baseline:true, epiPlane:false, lines:lab || index===2 || index===3,
     epipoles:lab || index===3, candidates:true, labels:true,
   };
 }
@@ -463,6 +463,9 @@ function update(skipInput=null) {
     const values=[readout("p"+captions[i],q.p ? vec(q.p.slice(0,2),2)+" px" : q.status)];
     if (q.p && q.status!=="visible") values.push(node("span",q.status));
     if (model.layers.epipoles && !oneCamera) values.push(readout("e"+captions[i],e[i].status));
+    if (model.layers.candidates && model.candidates.length) {
+      values.push(node("span",i===0?"A–D share one pixel":"A–D are separate points on ℓ₂"));
+    }
     box.replaceChildren(...values);
     box.dataset.pixel=q.p ? q.p.slice(0,2).join(",") : "";
     box.dataset.epipole=e[i].p ? e[i].p.slice(0,2).join(",") : e[i].status;

@@ -15,7 +15,7 @@ export const ACTIVITIES = [
   },
   {
     name:"The epipolar line", question:"Where should Camera 2 look for a match?",
-    direction:"Change the depth, or play the animation. Compare the path in each image.",
+    direction:"A–D sit on one viewing ray. Move X and compare their projections in both images.",
     takeaway:"Camera 1’s viewing ray projects to a line in Camera 2. The rays and both camera centers lie in the same epipolar plane.",
     slider:"Depth on ray", units:"units", min:2.5, max:9, step:.05,
   },
@@ -79,9 +79,11 @@ export function sceneModel(settings, lesson, mode, layers) {
     }))
     : [];
   const candidates = samples.map(item => ({...item, p:cameras.map(c => project(c,item.X))}));
+  const displayLines = [0,1].map(i=>layers.lines && !oneCamera &&
+    !(mode==="classroom" && lesson===2 && i===0));
   const offsets = [[-.70,-1.30,.6],[.35,1.32,.8],[-.8,.64,1.2],[.85,-.63,.65]];
   const fans = lesson === 3 && mode === "classroom"
     ? offsets.map(offset => stereo(...cameras, settings.X.map((v,i) => v+offset[i])).l)
     : [];
-  return {...result, candidates, oneCamera, fans, layers};
+  return {...result, candidates, oneCamera, displayLines, fans, layers};
 }
