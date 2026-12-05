@@ -8,7 +8,7 @@ An interactive lab for UCSB ECE / CMPSC 181. Move a point in a virtual camera ri
 
 | Lesson | What to try |
 | --- | --- |
-| Perspective projection | Move the cube in depth. Compare its apparent size and its offset from the principal point. |
+| Perspective projection | Move the sphere in depth. Compare its apparent size and its offset from the principal point. |
 | Depth from one image | Move through four candidates on one ray and check that Camera 1's pixel stays fixed. |
 | The epipolar line | Play the depth sweep. Watch the match move along a line in Camera 2, then reveal the epipolar plane. |
 | Epipoles | Compare inward-facing and parallel cameras. Move the object and check whether the epipoles move. |

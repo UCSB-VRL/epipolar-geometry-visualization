@@ -112,16 +112,55 @@ export function rectifiedDepth(c1, c2, result, error = 0) {
   return {rectified, valid, d, measured, B:baseline[0], depth:valid ? c1.fx * baseline[0] / measured : null};
 }
 
-export const BOX_EDGES = [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]];
-export const BOX_FACES = [[0,1,2,3],[4,7,6,5],[0,4,5,1],[1,5,6,2],[2,6,7,3],[3,7,4,0]];
-export function boxVertices(center, half) {
-  return [
-    [-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],
-    [-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1],
-  ].map(sign => add(center, sign.map((v,i) => v * half[i])));
+export const objectRadius = .31;
+
+/** Project the contour of the sphere using the circle of tangent points. */
+export function sphereOutline(camera, center, radius = objectRadius) {
+  const local = toCamera(camera,center);
+  if (local[2]<=radius) return [];
+  const distance = length(local);
+  const axis = scale(local,1/distance);
+  const horizontal = cross([0,1,0],axis);
+  const u = scale(horizontal,1/length(horizontal));
+  const v = cross(axis,u);
+  const ratio = radius/distance;
+  const tangentCenter = scale(local,1-ratio**2);
+  const tangentRadius = radius*Math.sqrt(1-ratio**2);
+  return Array.from({length:48},(_,i)=>{
+    const angle = i*Math.PI/24;
+    const tangent = add(tangentCenter,scale(add(scale(u,Math.cos(angle)),scale(v,Math.sin(angle))),tangentRadius));
+    const h = timesVector(camera.K,tangent);
+    return h.slice(0,2).map(value=>value/h[2]);
+  });
 }
-export const objectVertices = X => boxVertices(X, [.30,.30,.30]);
-export const cameraVertices = c => boxVertices([0,0,-.26],[.25,.18,.23]).map(v => fromCamera(c,v));
+
+/** Shared camera body, lens barrel, glass and front aperture, behind the pinhole. */
+export function cameraParts(camera) {
+  function extrude(role, profile, back, front) {
+    const edge = profile.map((_,i)=>i);
+    const n = edge.length;
+    return {
+      role,
+      vertices:[...profile.map(([x,y])=>[x,y,back]),...profile.map(([x,y])=>[x,y,front])]
+        .map(point=>fromCamera(camera,point)),
+      faces:[edge.slice().reverse(),edge.map(i=>i+n),...edge.map(i=>[i,(i+1)%n,(i+1)%n+n,i+n])],
+    };
+  }
+  const chamfered = [[-.27,-.22],[.27,-.22],[.33,-.16],[.33,.16],
+    [.27,.22],[-.27,.22],[-.33,.16],[-.33,-.16]];
+  const ring = radius => Array.from({length:32},(_,i)=>{
+    const angle = i*Math.PI/16;
+    return [radius*Math.cos(angle),radius*Math.sin(angle)];
+  });
+  return [
+    extrude("body",chamfered,-.62,-.245),
+    extrude("finder",[[-.096,-.32],[.11,-.32],[.175,-.21],[-.16,-.21]],-.55,-.34),
+    extrude("barrel",ring(.186),-.246,-.026),
+    extrude("rim",ring(.187),-.060,-.021),
+    extrude("glass",ring(.138),-.023,-.013),
+    extrude("aperture",ring(.059),-.015,-.006),
+  ];
+}
 export const planeDepth = 1.15;
 export const imageCorners = c => [
   [0,0],[c.width,0],[c.width,c.height],[0,c.height],

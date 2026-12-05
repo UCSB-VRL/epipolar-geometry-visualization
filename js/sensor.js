@@ -1,5 +1,5 @@
-import {BOX_EDGES, BOX_FACES, cameraVertices, clipLine, objectVertices, project, projectSegment} from "./geometry.js";
-import {COLORS} from "./lessons.js";
+import {cameraParts, clipLine, project, sphereOutline} from "./geometry.js";
+import {cameraPaint, COLORS} from "./lessons.js";
 
 const place = (ctx, p) => ctx.moveTo(p[0],p[1]);
 const drawTo = (ctx, p) => ctx.lineTo(p[0],p[1]);
@@ -38,23 +38,44 @@ function dot(ctx, point, color, radius, label, bounds, labelColor=color, align="
   ctx.fillText(label,lx,ly);
 }
 
-function wireBox(ctx, camera, vertices, color, solid=false) {
-  if (solid) {
-    const projected = vertices.map(v => project(camera,v));
-    const faces = BOX_FACES.map((face,index) => ({
-      points:face.map(i=>projected[i]),
-      fill:["#ffd6a6","#e7a26e","#ffe4c3","#ffcb91","#f4b177","#f5bd8a"][index],
-    })).filter(face => face.points.every(p=>p.local[2] > .025));
-    for (const face of faces.sort((a,b) => b.points.reduce((s,p)=>s+p.local[2],0)-a.points.reduce((s,p)=>s+p.local[2],0))) {
-      ctx.beginPath();
-      place(ctx,face.points[0].p);
-      for (const point of face.points.slice(1)) drawTo(ctx,point.p);
-      ctx.closePath();
-      ctx.fillStyle=face.fill;
-      ctx.fill();
-    }
+function polygon(ctx,points,fill) {
+  ctx.beginPath();
+  place(ctx,points[0]);
+  for (const point of points.slice(1)) drawTo(ctx,point);
+  ctx.closePath();
+  ctx.fillStyle=fill;
+  ctx.fill();
+}
+
+function drawCamera(ctx, viewer, other, index) {
+  const paint = cameraPaint(index);
+  const faces = cameraParts(other).flatMap(part=>{
+    const projected = part.vertices.map(v=>project(viewer,v));
+    return part.faces.map(face=>{
+      const vertices = face.map(i=>projected[i]);
+      if (vertices.some(v=>v.local[2]<=.025)) return null;
+      const depth = vertices.reduce((sum,v)=>sum+v.local[2],0)/vertices.length;
+      return {points:vertices.map(v=>v.p), depth, role:part.role};
+    }).filter(Boolean);
+  });
+  for (const {points,role} of faces.sort((a,b)=>b.depth-a.depth)) {
+    polygon(ctx,points,paint[role]);
   }
-  for (const [a,b] of BOX_EDGES) line(ctx,projectSegment(camera,vertices[a],vertices[b]),color,solid?1.5:2.2);
+}
+
+function drawSphere(ctx, camera, center) {
+  const outline = sphereOutline(camera,center);
+  if (!outline.length) return;
+  const [x,y] = project(camera,center).p;
+  const radius = Math.max(...outline.map(p=>Math.hypot(p[0]-x,p[1]-y)));
+  if (!radius) return;
+  const shade = ctx.createRadialGradient(x-.31*radius,y-.31*radius,.05*radius,x,y,1.15*radius);
+  shade.addColorStop(0,"#fff1da");
+  shade.addColorStop(1,"#ea8c41");
+  polygon(ctx,outline,shade);
+  ctx.lineWidth=1.6;
+  ctx.strokeStyle="#b96b2d";
+  ctx.stroke();
 }
 
 function planeGrid(ctx,camera) {
@@ -132,13 +153,13 @@ export class SensorView {
     planeGrid(ctx,c);
     principalPoint(ctx,c);
     this.hits.push({p:[c.cx,c.cy], key:"principal"+id, r:16});
-    if (!oneCamera && layers.bodies) wireBox(ctx,c,cameraVertices(cameras[1-i]),COLORS.camera[1-i]);
+    if (!oneCamera && layers.bodies) drawCamera(ctx,c,cameras[1-i],1-i);
     if (layers.lines && !oneCamera) {
       for (const fan of fans) line(ctx,clipLine(fan[i],c.width,c.height),"#c0a1dc",2);
       line(ctx,clipLine(l[i],c.width,c.height),COLORS.epi,3.0);
       this.line = l[i];
     }
-    wireBox(ctx,c,objectVertices(X),"#b96b2d",true);
+    drawSphere(ctx,c,X);
     if (layers.candidates && candidates.length) {
       const visible = candidates.filter(item=>item.p[i].status==="visible");
       if (i===0 && visible.length) {

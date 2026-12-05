@@ -3,7 +3,7 @@ import {atDepth, calibrate, project, stereo} from "./geometry.js";
 export const ACTIVITIES = [
   {
     name:"Perspective projection", question:"What changes when a point moves away?",
-    direction:"Move the cube in depth. Compare its size and position in Camera 1.",
+    direction:"Move the sphere in depth. Compare its size and position in Camera 1.",
     takeaway:"Perspective projection divides by depth. Doubling Z halves the displacement from the principal point when X and Y stay fixed.",
     slider:"Object depth", units:"units", min:2.4, max:10, step:.05,
   },
@@ -27,7 +27,7 @@ export const ACTIVITIES = [
   },
   {
     name:"Disparity and depth", question:"How does pixel displacement give us depth?",
-    direction:"Change the cube’s depth. Watch the horizontal separation between its two projections.",
+    direction:"Change the sphere’s depth. Watch the horizontal separation between its two projections.",
     takeaway:"For rectified stereo with matching intrinsics, disparity is inversely proportional to depth. The same pixel error causes a larger depth error for distant objects.",
     slider:"Object depth", units:"units", min:2.6, max:14, step:.05,
   },
@@ -41,6 +41,10 @@ export const rayPixel = [381, 205];
 export const candidatesZ = [3.0, 4.5, 6.2, 8.35];
 export const candidateColors = ["#9250a5", "#176ac2", "#00836b", "#b04f30"];
 export const COLORS = {camera:["#176ac2","#00806b"], object:"#c15d13", epi:"#7946aa", ink:"#16324a"};
+export const cameraPaint = index => ({
+  body:COLORS.camera[index], finder:index ? "#277368" : "#286296", barrel:index ? "#255d52" : "#284e74",
+  rim:"#163147", glass:index ? "#70aba0" : "#81aec9", aperture:"#102334",
+});
 
 export function preset(name) {
   if (name === "visible") return {

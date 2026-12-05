@@ -1,10 +1,10 @@
 import * as T from "three";
 import {OrbitControls} from "three/addons/controls/OrbitControls.js";
 import {
-  add, atDepth, BOX_EDGES, BOX_FACES, cameraVertices, clipLine, cross, fromCamera,
-  imageCorners, length, objectVertices, planeDepth, scale, subtract,
+  add, atDepth, cameraParts, clipLine, cross, fromCamera,
+  imageCorners, length, objectRadius, planeDepth, scale, subtract,
 } from "./geometry.js";
-import {COLORS} from "./lessons.js";
+import {cameraPaint, COLORS} from "./lessons.js";
 
 const three = ([x,y,z]) => new T.Vector3(x,-y,-z);
 const world = ({x,y,z}) => [x,-y,-z];
@@ -13,8 +13,10 @@ const camSymbol = ["₁","₂"];
 // Drawing helpers own no camera geometry; all vertices arrive in world coordinates.
 function mesh(vertices, faces, color, key, opacity) {
   const pos = [];
-  for (const [a,b,c,d] of faces) {
-    for (const i of d === undefined ? [a,b,c] : [a,b,c,a,c,d]) three(vertices[i]).toArray(pos,pos.length);
+  for (const face of faces) {
+    for (let n=1; n+1<face.length; n++) {
+      for (const i of [face[0],face[n],face[n+1]]) three(vertices[i]).toArray(pos,pos.length);
+    }
   }
   const geometry = new T.BufferGeometry();
   geometry.setAttribute("position",new T.Float32BufferAttribute(pos,3));
@@ -86,7 +88,7 @@ export class WorldView {
     const target = new T.Vector3(0,-.1,-3.0);
     const positions = {
       perspective:[7,5.6,6.1], top:[0,12,-2.98], side:[13.2,.38,-3],
-      front:[0,1.10,10.8],
+      front:[0,1.10,-16.8],
     };
     if (name in positions) {
       this.controls.enabled = true;
@@ -124,13 +126,32 @@ export class WorldView {
     this.label(position,caption,color,offset);
   }
 
-  label(position, text, color, offset = [8,-10]) {
+  imagePoint(camera, pixel, color, key, caption, offset) {
+    const point = atDepth(camera,pixel,planeDepth);
+    const normal = three(fromCamera(camera,[0,0,1])).sub(three(camera.C)).normalize();
+    const rotation = new T.Quaternion().setFromUnitVectors(new T.Vector3(0,0,1),normal);
+    const disk = new T.Mesh(new T.CircleGeometry(.042,24),new T.MeshBasicMaterial({
+      color, side:T.DoubleSide, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-2,
+    }));
+    const outline = new T.Mesh(new T.RingGeometry(.042,.052,24),new T.MeshBasicMaterial({
+      color:"#fff", side:T.DoubleSide, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-2,
+    }));
+    for (const part of [disk,outline]) {
+      part.position.copy(three(point));
+      part.quaternion.copy(rotation);
+      part.userData.key = key;
+      this.dynamic.add(part);
+    }
+    this.label(point,caption,color,offset);
+  }
+
+  label(position, text, color, offset = [8,-10], body = null) {
     if (!text || !this.model.layers.labels) return;
     const element = document.createElement("span");
     element.textContent = text;
     element.style.color = color;
     this.labels.append(element);
-    this.markers.push({element, position:three(position), offset});
+    this.markers.push({element, position:three(position), offset, body:body?.map(three)});
   }
 
   update(model) {
@@ -170,12 +191,12 @@ export class WorldView {
       const c = cameras[i], id = i+1, suffix = camSymbol[i], color = COLORS.camera[i];
       const corners = imageCorners(c);
       if (layers.bodies) {
-        const verts = cameraVertices(c);
-        this.solid(verts,BOX_FACES,color,"c"+id);
-        for (const [a,b] of BOX_EDGES) this.line([verts[a],verts[b]],color,"c"+id,.78);
-        this.line([c.C,fromCamera(c,[0,0,-.49])],color,"c"+id);
+        const parts = cameraParts(c), paint = cameraPaint(i);
+        for (const part of parts) this.solid(part.vertices,part.faces,paint[part.role],"c"+id);
+        this.label(c.C,"C"+suffix,color,[0,0],parts.flatMap(part=>part.vertices));
+      } else {
+        this.marker(c.C,color,"c"+id,"C"+suffix,.075,[-9,11]);
       }
-      this.marker(c.C,color,"c"+id,"C"+suffix,.093,[-19,-15]);
       if (layers.planes) {
         this.solid(corners,[[0,1,2,3]],color,"plane"+id,.12);
         this.line([...corners,corners[0]],color,"plane"+id,.96);
@@ -210,19 +231,17 @@ export class WorldView {
         }
       }
       if (layers.epipoles && count===2 && e[i].status==="visible") {
-        this.marker(atDepth(c,e[i].p,planeDepth),COLORS.epi,"e"+id,"e"+suffix,.069,[6,13]);
+        this.imagePoint(c,e[i].p,COLORS.epi,"e"+id,"e"+suffix,[7,8]);
       }
       if (p[i].status==="visible") {
-        this.marker(atDepth(c,p[i].p,planeDepth),color,"p"+id,"p"+suffix,.070,[7,5]);
+        this.imagePoint(c,p[i].p,color,"p"+id,"p"+suffix,[7,-17]);
       }
     }
     if (layers.candidates) for (const item of candidates) {
       if (length(subtract(item.X,X))>.15) this.marker(item.X,item.color,"candidate"+item.label,item.label,.071);
     }
-    const cube = objectVertices(X);
-    this.solid(cube,BOX_FACES,"#e77925","X");
-    for (const [a,b] of BOX_EDGES) this.line([cube[a],cube[b]],"#9a480f","X",.68);
-    this.label(add(X,[.18,-.45,0]),"X",COLORS.object,[4,-5]);
+    this.marker(X,"#e77925","X",null,objectRadius);
+    this.label(add(X,[.19,-.39,0]),"X",COLORS.object,[7,-7]);
     this.render();
   }
 
@@ -256,13 +275,24 @@ export class WorldView {
     this.renderer.clear();
     this.renderer.setViewport(left,bottom,width,height);
     this.renderer.render(this.scene,camera);
-    for (const {element, position, offset} of this.markers) {
+    const screen = p => [left+(p.x+1)*width/2, bottom+(1-p.y)*height/2];
+    for (const {element, position, offset, body} of this.markers) {
       const p = position.clone().project(camera);
       const visible = p.z<1 && p.z>-1 && Math.abs(p.x)<.97 && Math.abs(p.y)<.93;
       element.hidden = !visible;
-      if (visible) element.style.transform = 'translate('+[
-        left + (p.x+1)*width/2+offset[0], bottom + (1-p.y)*height/2+offset[1],
-      ].map(n=>n+"px").join(",") + ')';
+      if (!visible) continue;
+      const [x,y] = screen(p);
+      if (!body) {
+        element.style.transform = `translate(${x+offset[0]}px,${y+offset[1]}px)`;
+        continue;
+      }
+      const points = body.map(v=>v.clone().project(camera)).filter(v=>v.z>-1 && v.z<1).map(screen);
+      const bottomEdge = Math.max(y,...points.map(p=>p[1]));
+      const topEdge = Math.min(y,...points.map(p=>p[1]));
+      const widthLabel = element.offsetWidth, heightLabel = element.offsetHeight;
+      const tx = Math.max(left+3,Math.min(x-widthLabel/2,left+width-widthLabel-3));
+      const ty = bottomEdge+8+heightLabel<bottom+height ? bottomEdge+8 : topEdge-8-heightLabel;
+      element.style.transform = `translate(${tx}px,${ty}px)`;
     }
   }
 

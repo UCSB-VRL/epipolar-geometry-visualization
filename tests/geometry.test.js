@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  atDepth, calibrate, cameraRotation, clipLine, dot, length, multiply, project,
-  projectSegment, rectifiedDepth, stereo, timesVector, toCamera, transpose,
+  atDepth, calibrate, cameraRotation, clipLine, dot, length, multiply, objectRadius, project,
+  projectSegment, ray, rectifiedDepth, sphereOutline, stereo, timesVector, toCamera, transpose,
 } from "../js/geometry.js";
 import {camera, candidatesZ, classroom, preset, rayPixel, sceneModel} from "../js/lessons.js";
 
@@ -123,4 +123,16 @@ test("image line clipping handles horizontal, vertical, offscreen and degenerate
   close(clipLine([1,0,-120],640,480),[[120,0],[120,480]]);
   assert.equal(clipLine([0,0,0],640,480),null);
   assert.equal(clipLine([0,1,-500],640,480),null);
+});
+
+test("the drawn sphere silhouette is tangent to the same world sphere",()=>{
+  const c=calibrate(camera([.3,-.4,0],{yaw:26,pitch:-5,roll:8,fx:511,fy:476,cx:287,cy:256}));
+  const X=[1.5,.8,7.5], local=toCamera(c,X);
+  const outline=sphereOutline(c,X);
+  assert.equal(outline.length,48);
+  for (const pixel of outline) {
+    const direction=ray(c,pixel);
+    const along=dot(local,direction)/length(direction);
+    close(Math.sqrt(dot(local,local)-along**2),objectRadius);
+  }
 });

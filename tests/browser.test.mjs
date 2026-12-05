@@ -135,7 +135,7 @@ try {
   await canvas.scrollIntoViewIfNeeded();
   const center=page.locator("#world .world-labels span").filter({hasText:/^C₂$/});
   let movedCamera=false;
-  for (const [dx,dy] of [[19,15],[15,22],[27,14],[29,23],[14,7]]) {
+  for (const [dx,dy] of [[10,-16],[6,-25],[18,-22],[20,-32],[-4,-20],[8,-34]]) {
     const label=await center.boundingBox();
     if (!label) continue;
     const beforeC2=await page.locator("#c2-C1-number").inputValue();
