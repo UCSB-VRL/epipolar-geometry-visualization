@@ -223,7 +223,7 @@ export class WorldView {
     this.label(position,caption,color,offset);
   }
 
-  flatPoint(position, color, key, caption, {size=12,offset=[9,-14],overlay=false} = {}) {
+  flatPoint(position, color, key, caption) {
     if (!this.pointTextures.has(color)) {
       const canvas=document.createElement("canvas");
       canvas.width=canvas.height=48;
@@ -241,32 +241,27 @@ export class WorldView {
       this.pointTextures.set(color,texture);
     }
     const geometry=new T.BufferGeometry().setFromPoints([three(position)]);
-    const material=new T.PointsMaterial({map:this.pointTextures.get(color),size,sizeAttenuation:false,
-      transparent:true,depthTest:!overlay,depthWrite:false,fog:false,toneMapped:false});
+    const material=new T.PointsMaterial({map:this.pointTextures.get(color),size:12,sizeAttenuation:false,
+      transparent:true,depthWrite:false,fog:false,toneMapped:false});
     const dot=new T.Points(geometry,material);
-    if (overlay) dot.renderOrder=3;
     dot.userData.key=key;
     this.dynamic.add(dot);
-    this.label(position,caption,color,offset);
+    this.label(position,caption,color,[9,-14]);
   }
 
   imagePoint(camera, pixel, color, key, caption, offset, radius = .059, hollow = false) {
     const point = atDepth(camera,pixel,planeDepth);
-    if (this.preview) {
-      // Keep the marks round and legible even when the orbit sees a plane edge-on.
-      this.flatPoint(point,color,key,caption,{size:key.startsWith("e")?12:13,offset,overlay:true});
-      return;
-    }
     const normal = three(fromCamera(camera,[0,0,1])).sub(three(camera.C)).normalize();
     const rotation = new T.Quaternion().setFromUnitVectors(new T.Vector3(0,0,1),normal);
-    const shape = hollow ? new T.RingGeometry(radius*.71,radius,24) : new T.CircleGeometry(radius,24);
-    const disk = new T.Mesh(shape,new T.MeshBasicMaterial({
-      color, side:T.DoubleSide, fog:false, toneMapped:false,
+    const r = this.preview ? 1.65*radius : radius;
+    const rimWidth = this.preview ? .019 : .013;
+    const shape = hollow ? new T.RingGeometry(r*.71,r,24) : new T.CircleGeometry(r,24);
+    // The dots sit on the plane. A small depth bias keeps the coplanar surfaces from fighting.
+    const surface = {side:T.DoubleSide, fog:false, toneMapped:false,
       polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-2,
-    }));
-    const outline = new T.Mesh(new T.RingGeometry(radius,radius+.013,24),new T.MeshBasicMaterial({
-      color:"#fff", side:T.DoubleSide, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-2,
-    }));
+    };
+    const disk = new T.Mesh(shape,new T.MeshBasicMaterial({...surface,color}));
+    const outline = new T.Mesh(new T.RingGeometry(r,r+rimWidth,24),new T.MeshBasicMaterial({...surface,color:"#fff"}));
     for (const part of [disk,outline]) {
       part.position.copy(three(point));
       part.quaternion.copy(rotation);
