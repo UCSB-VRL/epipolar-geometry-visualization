@@ -35,7 +35,9 @@ const lesson = async name => {
 try {
   await mkdir("preview",{recursive:true});
   await page.goto(base);
-  await page.getByRole("heading",{name:"Stereo Geometry Explorer"}).waitFor();
+  await page.getByRole("heading",{name:"Epipolar Geometry Explorer"}).waitFor();
+  assert.equal(await page.locator(".brand").innerText(),"Vision Research Lab");
+  assert.equal(await page.locator(".brand-logo").evaluate(async img=>{await img.decode(); return img.naturalWidth;}),127);
   assert.equal(await page.locator("#explorer").isVisible(),false);
   assert.equal(await page.locator(".site-footer span").textContent(),"Created by Awsaf Rahman");
   const orbit=page.getByRole("button",{name:"Animate the 3D camera orbit"});
@@ -181,7 +183,7 @@ try {
 
   await page.setViewportSize({width:390,height:844});
   await page.goto(base+"/stereo_geometry_explorer.html");
-  await page.getByRole("heading",{name:"Stereo Geometry Explorer"}).waitFor();
+  await page.getByRole("heading",{name:"Epipolar Geometry Explorer"}).waitFor();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
   await shot("mobile-landing");
   await go("/stereo_geometry_explorer.html#lesson-4");

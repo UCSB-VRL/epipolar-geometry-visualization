@@ -1,4 +1,4 @@
-# Stereo Geometry Explorer
+# Epipolar Geometry Explorer
 
 An interactive lab for UCSB ECE / CMPSC 181. Move a point in a virtual camera rig, see where it lands in each image, and inspect the numbers behind the geometry.
 
@@ -53,3 +53,5 @@ For a static host, serve `index.html` and `stereo_geometry_explorer.html` togeth
 - The horizontal disparity calculation $Z=f_xB/(u_1-u_2)$ uses a signed baseline along camera $+X$ and requires parallel cameras with matching intrinsics. The error control changes the measured disparity while the actual simulated point stays fixed.
 
 The explorer extends the original Stereo Geometry Explorer prototype with a shared numerical model, projective camera frames, and guided lessons. Three.js and OrbitControls are bundled locally. See [Third-party notices](THIRD_PARTY_NOTICES.md) and the [Foundations of Computer Vision chapter on stereo vision](https://visionbook.mit.edu/3d_scene_understanding_stereo.html).
+
+The header includes the [Vision Research Lab logo](https://vision.ece.ucsb.edu/img/logos/vrl-logo.png).

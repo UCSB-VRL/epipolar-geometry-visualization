@@ -27,9 +27,7 @@ button:disabled { opacity:.48; cursor:not-allowed; }
 .site-header { background:#fff; border-bottom:1px solid var(--border); }
 .nav-shell { min-height:70px; display:flex; gap:1.2rem; justify-content:space-between; align-items:center; }
 .brand { display:inline-flex; gap:.74rem; align-items:center; text-decoration:none; color:var(--navy); font-weight:720; white-space:nowrap; }
-.brand-mark { width:34px; height:28px; position:relative; display:inline-block; }
-.brand-mark::before,.brand-mark::after { content:""; width:20px; height:20px; border:2px solid var(--blue); position:absolute; top:4px; left:0; border-radius:50%; }
-.brand-mark::after { left:11px; border-color:var(--green); }
+.brand-logo { display:block; width:auto; height:30px; flex-shrink:0; }
 .primary-nav { display:flex; gap:.3rem; align-items:center; }
 .primary-nav a { text-decoration:none; color:var(--muted); font-weight:650; padding:.45rem .72rem; border-radius:7px; font-size:.92rem; }
 .primary-nav a:hover,.primary-nav a[aria-current="page"] { background:var(--pale); color:var(--navy); }
@@ -151,9 +149,10 @@ input[type=checkbox] { accent-color:var(--blue); }
 }
 @media (max-width:540px) {
   .nav-shell { min-height:60px; gap:.35rem; }
-  .brand { gap:.25rem; font-size:.80rem; }
-  .brand-mark { transform:scale(.72); transform-origin:left; width:26px; }
+  .brand { gap:.35rem; font-size:.80rem; line-height:1.2; white-space:normal; }
+  .brand-logo { height:24px; }
   .primary-nav a { font-size:.77rem; padding:.38rem .3rem; }
+  .hero h1 { font-size:clamp(2.35rem,11.5vw,3.05rem); }
   .lesson-index ol,.control-groups,.sensors { grid-template-columns:1fr; }
   .lesson-index a { border-bottom:1px solid var(--border); }
   .lesson-head { flex-direction:column; gap:.32rem; }
