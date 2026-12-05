@@ -38,16 +38,16 @@ try {
   await page.getByRole("heading",{name:"Stereo Geometry Explorer"}).waitFor();
   assert.equal(await page.locator("#explorer").isVisible(),false);
   assert.equal(await page.locator(".site-footer span").textContent(),"Created by Awsaf Rahman");
-  const pause=page.getByRole("button",{name:"Pause orbit"});
-  await pause.waitFor();
-  const orbit=page.getByRole("img",{name:/Orbiting view of two cameras/});
+  const orbit=page.getByRole("button",{name:"Animate the 3D camera orbit"});
+  await orbit.waitFor();
   for (const symbol of ["p₁","p₂","e₁","e₂"]) {
     await page.locator("#hero-view .world-labels span").filter({hasText:new RegExp("^"+symbol+"$")}).waitFor();
   }
   const opening=await orbit.screenshot();
   await page.waitForTimeout(450);
   assert.notDeepEqual(await orbit.screenshot(),opening);
-  await pause.click();
+  await orbit.click();
+  assert.equal(await orbit.getAttribute("aria-pressed"),"false");
   const stationary=await orbit.screenshot();
   await page.waitForTimeout(250);
   assert.deepEqual(await orbit.screenshot(),stationary);

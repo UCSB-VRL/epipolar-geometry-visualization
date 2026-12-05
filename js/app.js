@@ -511,7 +511,7 @@ function update(skipInput=null) {
 buildLessonLinks();
 buildLabControls();
 buildLayers();
-showHero($("hero-view"),$("orbit-playback"));
+showHero($("hero-view"));
 window.addEventListener("hashchange",changeRoute);
 document.querySelector(".skip-link").addEventListener("click",event=>{
   event.preventDefault();

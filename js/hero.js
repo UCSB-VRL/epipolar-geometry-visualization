@@ -15,8 +15,6 @@ function drawFallback(canvas) {
     canvas.height = Math.round(rect.height*dpr);
     const fit = Math.min(canvas.width/518,canvas.height/336);
     ctx.setTransform(fit,0,0,fit,(canvas.width-518*fit)/2,(canvas.height-336*fit)/2);
-    ctx.fillStyle="#f0f6fb";
-    ctx.fillRect(-600,-600,1720,1400);
     function path(points,color,width,fill=null,dash=[]) {
       ctx.beginPath();
       points.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));
@@ -37,8 +35,6 @@ function drawFallback(canvas) {
       ctx.font="650 19px system-ui";
       ctx.fillText(label,x+offset[0],y+offset[1]);
     }
-    for (let x=0;x<518;x+=24) path([[x,13],[x,318]],"#dfebf3",1);
-    for (let y=13;y<=318;y+=24) path([[0,y],[518,y]],"#dfebf3",1);
     const [c1,c2] = cameras;
     path([map(c1.C),map(c2.C),map(config.X)],"#c4add5",1.2,"#c1a0d82a");
     path([map(c1.C),map(c2.C)],"#7994a7",1.9,null,[5,6]);
@@ -60,7 +56,7 @@ function drawFallback(canvas) {
   draw();
 }
 
-export function showHero(container,button) {
+export function showHero(container) {
   const fallback=container.querySelector("canvas");
   const preference=matchMedia("(prefers-reduced-motion: reduce)");
   let attempted=false, visible=false, paused=preference.matches;
@@ -68,9 +64,9 @@ export function showHero(container,button) {
 
   function renderOrbit() {
     const angle=.85+elapsed*2*Math.PI/26000;
-    const elevation=4.65+.58*Math.sin(angle-.85);
-    view.orbit.position.set(9.25*Math.sin(angle),elevation,-1.55+9.25*Math.cos(angle));
-    view.orbit.lookAt(0,-.45,-1.55);
+    const elevation=4.9+.58*Math.sin(angle-.85);
+    view.orbit.position.set(11.2*Math.sin(angle),elevation,-1.675+11.2*Math.cos(angle));
+    view.orbit.lookAt(0,-.66,-1.675);
     view.render();
   }
 
@@ -86,7 +82,7 @@ export function showHero(container,button) {
 
   function updatePlayback() {
     if (!view) return;
-    button.textContent=paused?"Play orbit":"Pause orbit";
+    view.canvas.setAttribute("aria-pressed",String(!paused));
     if (visible && !paused && !document.hidden) {
       if (animation===null) animation=requestAnimationFrame(move);
     } else if (animation!==null) {
@@ -94,6 +90,11 @@ export function showHero(container,button) {
       animation=null;
       last=null;
     }
+  }
+
+  function togglePlayback() {
+    paused=!paused;
+    updatePlayback();
   }
 
   function setup() {
@@ -104,7 +105,16 @@ export function showHero(container,button) {
       view.update(sceneModel(preset("visible"),3,"classroom",layers));
       fallback.hidden=true;
       renderOrbit();
-      button.hidden=false;
+      view.canvas.tabIndex=0;
+      view.canvas.setAttribute("role","button");
+      view.canvas.setAttribute("aria-label","Animate the 3D camera orbit");
+      view.canvas.addEventListener("click",togglePlayback);
+      view.canvas.addEventListener("keydown",event=>{
+        if (event.key===" " || event.key==="Enter") {
+          event.preventDefault();
+          if (!event.repeat) togglePlayback();
+        }
+      });
     } catch {
       view=null;
       container.replaceChildren(fallback);
@@ -113,10 +123,6 @@ export function showHero(container,button) {
     }
   }
 
-  button.addEventListener("click",()=>{
-    paused=!paused;
-    updatePlayback();
-  });
   preference.addEventListener("change",event=>{
     paused=event.matches;
     updatePlayback();

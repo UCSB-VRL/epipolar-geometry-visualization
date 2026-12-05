@@ -15,7 +15,7 @@ const camSymbol = ["₁","₂"];
 const overlaps = (a,b) => a[0]<b[2] && a[2]>b[0] && a[1]<b[3] && a[3]>b[1];
 const FLOOR_Y = -1.55;
 const STUDIO = {halfWidth:8,near:-3.5,far:15.5,wallHeight:1.9};
-const PREVIEW_STUDIO = {halfWidth:4.25,near:-1.75,far:5.75,wallHeight:1.05};
+const PREVIEW_STUDIO = {halfWidth:3.3,near:-1.35,far:4.7,wallHeight:1.05};
 
 function studioBackdrop({halfWidth,near,far,wallHeight}) {
   const group=new T.Group();
@@ -106,14 +106,11 @@ export class WorldView {
     this.onSelect = onSelect;
     this.onDrag = onDrag;
     this.preview = preview;
-    this.renderer = new T.WebGLRenderer({antialias:true, alpha:false});
+    this.renderer = new T.WebGLRenderer({antialias:true, alpha:preview});
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    this.renderer.setClearColor("#f3f8fc");
+    this.renderer.setClearColor("#f3f8fc",preview ? 0 : 1);
     this.canvas = this.renderer.domElement;
-    if (preview) {
-      this.canvas.setAttribute("role","img");
-      this.canvas.setAttribute("aria-label","Orbiting view of two cameras, the projected point, and the two epipoles.");
-    } else {
+    if (!preview) {
       this.canvas.tabIndex = 0;
       this.canvas.setAttribute("aria-label","Interactive 3D scene. Drag to orbit, Shift-drag to pan, scroll to zoom. Use arrow keys to orbit.");
     }
