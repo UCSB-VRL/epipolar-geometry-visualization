@@ -222,9 +222,8 @@ function changeRoute() {
   $("numbers-panel").open=false;
   $("inspector-panel").open=false;
   $("lab-controls").open=lab;
-  $("activity-name").textContent=lab?"Explore Lab":"Lesson "+(lesson+1)+" · "+ACTIVITIES[lesson].name;
-  $("question").textContent=lab?"Build your own camera rig":ACTIVITIES[lesson].question;
-  $("direction").textContent=lab?"Drag the cameras and sphere, or set exact values in Camera and object settings.":ACTIVITIES[lesson].direction;
+  $("question").textContent=lab?"Build your own camera rig":ACTIVITIES[lesson].name;
+  $("direction").textContent=lab?"Drag the cameras or sphere, or enter exact values below.":ACTIVITIES[lesson].direction;
   $("takeaway").textContent=ACTIVITIES[lesson].takeaway;
   for (const [i,tab] of [...$("lesson-tabs").children].entries()) {
     if (i===lesson) tab.setAttribute("aria-current","step");
@@ -512,7 +511,7 @@ function update(skipInput=null) {
 buildLessonLinks();
 buildLabControls();
 buildLayers();
-showHero($("hero-canvas"));
+showHero($("hero-view"),$("orbit-playback"));
 window.addEventListener("hashchange",changeRoute);
 document.querySelector(".skip-link").addEventListener("click",event=>{
   event.preventDefault();

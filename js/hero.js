@@ -1,7 +1,8 @@
-import {atDepth, calibrate, imageCorners, project} from "./geometry.js";
-import {COLORS, preset} from "./lessons.js";
+import {atDepth, calibrate, imageCorners, planeDepth, project} from "./geometry.js";
+import {COLORS, preset, sceneModel} from "./lessons.js";
+import {WorldView} from "./world.js";
 
-export function showHero(canvas) {
+function drawFallback(canvas) {
   const config = preset("visible");
   const cameras = config.cameras.map(calibrate);
   const ctx = canvas.getContext("2d");
@@ -46,11 +47,80 @@ export function showHero(canvas) {
       const corners = imageCorners(c);
       path(corners.map(map),color,1.8,color+"2B");
       path([map(c.C),map(config.X)],color,2.7);
-      marker(atDepth(c,project(c,config.X).p,1.15),i?"p₂":"p₁",color,6,i?[11,-10]:[-29,-10]);
+      marker(atDepth(c,project(c,config.X).p,planeDepth),i?"p₂":"p₁",color,6,i?[11,-10]:[-29,-10]);
       marker(c.C,i?"C₂":"C₁",color,10,i?[12,25]:[-25,25]);
     });
     marker(config.X,"X",COLORS.object,12,[15,-14]);
   }
   new ResizeObserver(draw).observe(canvas);
   draw();
+}
+
+export function showHero(container,button) {
+  const fallback=container.querySelector("canvas");
+  const preference=matchMedia("(prefers-reduced-motion: reduce)");
+  let attempted=false, visible=false, paused=preference.matches;
+  let view, animation=null, last=null, elapsed=0;
+
+  function renderOrbit() {
+    const angle=.85+elapsed*2*Math.PI/26000;
+    const elevation=4.65+.58*Math.sin(angle-.85);
+    view.orbit.position.set(9.25*Math.sin(angle),elevation,-1.55+9.25*Math.cos(angle));
+    view.orbit.lookAt(0,-.45,-1.55);
+    view.render();
+  }
+
+  function move(now) {
+    if (last===null) last=now;
+    if (now-last>=30) {
+      elapsed+=Math.min(now-last,120);
+      last=now;
+      renderOrbit();
+    }
+    animation=requestAnimationFrame(move);
+  }
+
+  function updatePlayback() {
+    if (!view) return;
+    button.textContent=paused?"Play orbit":"Pause orbit";
+    if (visible && !paused && !document.hidden) {
+      if (animation===null) animation=requestAnimationFrame(move);
+    } else if (animation!==null) {
+      cancelAnimationFrame(animation);
+      animation=null;
+      last=null;
+    }
+  }
+
+  function setup() {
+    attempted=true;
+    try {
+      view=new WorldView(container,null,null,{preview:true});
+      const layers={grid:true,bodies:true,planes:true,rays:true,baseline:true,epiPlane:true,labels:true};
+      view.update(sceneModel(preset("visible"),3,"classroom",layers));
+      fallback.hidden=true;
+      renderOrbit();
+      button.hidden=false;
+    } catch {
+      view=null;
+      container.replaceChildren(fallback);
+      fallback.hidden=false;
+      drawFallback(fallback);
+    }
+  }
+
+  button.addEventListener("click",()=>{
+    paused=!paused;
+    updatePlayback();
+  });
+  preference.addEventListener("change",event=>{
+    paused=event.matches;
+    updatePlayback();
+  });
+  document.addEventListener("visibilitychange",updatePlayback);
+  new IntersectionObserver(([entry])=>{
+    visible=entry.isIntersecting;
+    if (visible && !attempted) setup();
+    updatePlayback();
+  }).observe(container);
 }

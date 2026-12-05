@@ -2,32 +2,32 @@ import {atDepth, calibrate, project, stereo} from "./geometry.js";
 
 export const ACTIVITIES = [
   {
-    name:"Perspective projection", question:"What changes when a point moves away?",
-    direction:"Move the sphere in depth. Compare its size and position in Camera 1.",
+    name:"Perspective projection",
+    direction:"Move the sphere closer or farther and watch Camera 1.",
     takeaway:"Perspective projection divides by depth. Doubling Z halves the displacement from the principal point when X and Y stay fixed.",
     slider:"Object depth", units:"units", min:2.4, max:10, step:.05,
   },
   {
-    name:"Depth from one image", question:"Can one pixel tell you how far away the point is?",
-    direction:"Slide X along Camera 1’s viewing ray. Watch the pixel as X passes the candidates.",
+    name:"Depth from one image",
+    direction:"Slide X along the ray and watch Camera 1.",
     takeaway:"Every point on a viewing ray has the same ratios X/Z and Y/Z. One pixel specifies a ray, so the depth is still unknown.",
     slider:"Depth on ray", units:"units", min:2.5, max:9, step:.05,
   },
   {
-    name:"The epipolar line", question:"Where should Camera 2 look for a match?",
-    direction:"A–D sit on one viewing ray. Move X and compare their projections in both images.",
+    name:"The epipolar line",
+    direction:"Slide X along the ray and compare the two images.",
     takeaway:"Camera 1’s viewing ray projects to a line in Camera 2. The rays and both camera centers lie in the same epipolar plane.",
     slider:"Depth on ray", units:"units", min:2.5, max:9, step:.05,
   },
   {
-    name:"Epipoles", question:"Where does the other camera appear?",
-    direction:"Move X, then compare the inward-looking and parallel camera presets.",
+    name:"Epipoles",
+    direction:"Move X, then try both camera presets.",
     takeaway:"An epipole is the image of the other camera center. Each epipolar plane contains the baseline, so its line passes through the same epipole. With parallel horizontal stereo, the epipoles are at infinity and the lines are parallel.",
     slider:"Object horizontal position", units:"units", min:-.60, max:.60, step:.02,
   },
   {
-    name:"Disparity and depth", question:"How does pixel displacement give us depth?",
-    direction:"Change the sphere’s depth. Watch the horizontal separation between its two projections.",
+    name:"Disparity and depth",
+    direction:"Change depth and watch the gap between the projections.",
     takeaway:"For rectified stereo with matching intrinsics, disparity is inversely proportional to depth. The same pixel error causes a larger depth error for distant objects.",
     slider:"Object depth", units:"units", min:2.6, max:14, step:.05,
   },

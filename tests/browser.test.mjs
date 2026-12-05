@@ -26,10 +26,10 @@ const shot = async name => {
   await page.evaluate(()=>window.scrollTo({top:0,behavior:"instant"}));
   await page.screenshot({path:"preview/"+name+".png"});
 };
-const lesson = async (name,index) => {
+const lesson = async name => {
   const tab=page.locator("#lesson-tabs").getByText(name);
   await tab.click();
-  await page.waitForFunction(i=>document.querySelector("#activity-name").textContent.startsWith("Lesson "+i+" ·"),index);
+  await page.getByRole("heading",{name,exact:true}).waitFor();
 };
 
 try {
@@ -37,6 +37,17 @@ try {
   await page.goto(base);
   await page.getByRole("heading",{name:"Stereo Geometry Explorer"}).waitFor();
   assert.equal(await page.locator("#explorer").isVisible(),false);
+  assert.equal(await page.locator(".site-footer span").textContent(),"Created by Awsaf Rahman");
+  const pause=page.getByRole("button",{name:"Pause orbit"});
+  await pause.waitFor();
+  const orbit=page.getByRole("img",{name:/Orbiting view of two cameras/});
+  const opening=await orbit.screenshot();
+  await page.waitForTimeout(450);
+  assert.notDeepEqual(await orbit.screenshot(),opening);
+  await pause.click();
+  const stationary=await orbit.screenshot();
+  await page.waitForTimeout(250);
+  assert.deepEqual(await orbit.screenshot(),stationary);
   await shot("landing");
   await page.getByRole("link",{name:"Start with projection"}).click();
   await page.locator("#world canvas").waitFor();
@@ -49,11 +60,11 @@ try {
   await page.locator("#numbers-panel summary").click();
   await shot("projection");
 
-  await lesson("Depth from one image",2);
+  await lesson("Depth from one image");
   const rayPixel=await pixel(1);
   await slider(8.65);
   assert.deepEqual((await pixel(1)).split(",").map(Number).map(Math.round),rayPixel.split(",").map(Number).map(Math.round));
-  await lesson("The epipolar line",3);
+  await lesson("The epipolar line");
   assert.match(await page.locator("#sensor-readout1").innerText(),/A–D share one pixel/);
   assert.match(await page.locator("#sensor-readout2").innerText(),/A–D are separate points on ℓ₂/);
   for (const letter of "ABCD") {
@@ -74,7 +85,7 @@ try {
   await slider(5.5);
   await shot("epipolar-line");
 
-  await lesson("Epipoles",4);
+  await lesson("Epipoles");
   const e1=await epipole(1), e2=await epipole(2);
   assert.match(await page.locator("#sensor-readout1").innerText(),/e₁ visible/);
   assert.match(await page.locator("#sensor-readout2").innerText(),/e₂ visible/);
@@ -101,7 +112,7 @@ try {
   await page.getByRole("button",{name:"Epipoles at infinity"}).click();
   assert.equal(await epipole(1),"at infinity");
   assert.equal(await epipole(2),"at infinity");
-  await lesson("Disparity and depth",5);
+  await lesson("Disparity and depth");
   await slider(7.0);
   assert.match(await page.locator("#live-strip").innerText(),/Estimated Z 7\.00 units/);
   assert.equal(await page.locator("#overlay-panel").isVisible(),true);
@@ -122,7 +133,7 @@ try {
   await page.getByText("F = K₂⁻ᵀ E K₁⁻¹",{exact:true}).click();
   assert.match(await page.locator("#matrices pre").nth(11).innerText(),/e[+-]\d/);
   await page.locator("#nav-classroom").click();
-  await page.waitForFunction(()=>document.querySelector("#activity-name").textContent.startsWith("Lesson 1"));
+  await page.getByRole("heading",{name:"Perspective projection",exact:true}).waitFor();
   await page.locator("#nav-lab").click();
   await page.getByRole("heading",{name:"Build your own camera rig"}).waitFor();
   assert.equal(await page.locator("#object-0-number").inputValue(),"0.7");

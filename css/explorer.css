@@ -41,8 +41,9 @@ button:disabled { opacity:.48; cursor:not-allowed; }
 .hero-actions { display:flex; flex-wrap:wrap; gap:.7rem; margin-top:1.75rem; }
 .hero-actions .button { min-height:48px; padding:.72rem 1.05rem; font-size:.96rem; }
 .hero-figure { margin:0; padding:1.15rem 1.1rem .9rem; background:#f0f6fb; border:1px solid #cfdfeb; border-radius:20px; box-shadow:0 18px 44px #163c580c; overflow:hidden; }
-.hero-figure figcaption { font-weight:680; color:#234c66; padding:.16rem .38rem .5rem; }
-#hero-canvas { width:100%; aspect-ratio:1.40; display:block; border-radius:10px; }
+.hero-figure figcaption { display:flex; align-items:center; justify-content:space-between; gap:.6rem; min-height:42px; font-weight:680; color:#234c66; padding:.12rem .38rem .5rem; }
+.hero-view { position:relative; width:100%; aspect-ratio:1.4; overflow:hidden; border-radius:10px; background:#f3f8fc; }
+.hero-view canvas { width:100%; height:100%; display:block; }
 .hero-key,.scene-key { display:flex; align-items:center; flex-wrap:wrap; gap:.3rem .9rem; color:var(--muted); font-size:.84rem; }
 .hero-key { padding:.6rem .3rem .1rem; border-top:1px solid #d7e4ee; }
 .swatch { background:var(--ink); border-radius:50%; width:.57rem; height:.57rem; display:inline-block; margin-right:.35rem; vertical-align:.06rem; }
@@ -62,7 +63,7 @@ button:disabled { opacity:.48; cursor:not-allowed; }
 .lesson-tabs a { text-decoration:none; color:var(--muted); font-size:.88rem; font-weight:640; white-space:nowrap; border-radius:7px; padding:.42rem .60rem; }
 .lesson-tabs a[aria-current="step"] { color:#086098; background:#e1eef8; }
 .lesson-head { display:flex; justify-content:space-between; align-items:start; gap:1rem; margin-bottom:.9rem; }
-.lesson-head h1 { margin:.2rem 0 .38rem; color:var(--navy); font:500 clamp(1.9rem,3.15vw,3rem)/1.13 Georgia,serif; letter-spacing:-.035em; }
+.lesson-head h1 { margin:.2rem 0 .3rem; color:var(--navy); font:500 clamp(1.8rem,3vw,2.65rem)/1.13 Georgia,serif; letter-spacing:-.035em; }
 .head-actions,.options { display:flex; gap:.4rem; flex-wrap:wrap; }
 .head-actions { flex-shrink:0; padding-top:.35rem; }
 .directions { color:var(--muted); }
@@ -143,7 +144,7 @@ input[type=checkbox] { accent-color:var(--blue); }
 @media (max-width:790px) {
   .hero { grid-template-columns:1fr; min-height:0; gap:1.5rem; padding-block:2.7rem; }
   .hero-figure { max-width:560px; }
-  #hero-canvas { aspect-ratio:1.60; }
+  .hero-view { aspect-ratio:1.6; }
   .views { grid-template-columns:1fr; }
   .sensors { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .sensor { height:auto; aspect-ratio:4/3; }

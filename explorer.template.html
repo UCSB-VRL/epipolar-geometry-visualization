@@ -26,15 +26,17 @@
       <div class="hero-copy">
         <p class="course-eyebrow">UCSB ECE / CMPSC 181</p>
         <h1 id="site-title">Stereo Geometry<br><em>Explorer</em></h1>
-        <p class="hero-description">Move a 3D point and see where it lands in two cameras. Five interactive lessons take you from the first projection to measuring depth.</p>
+        <p class="hero-description">Camera projection and epipolar geometry are hard to picture on a flat textbook page. Move the object or cameras, change camera settings, and see how a 3D scene becomes two 2D images.</p>
         <div class="hero-actions">
           <a class="button primary" href="#lesson-1">Start with projection</a>
           <a class="button secondary" href="#lab">Open Explore Lab</a>
         </div>
       </div>
       <figure class="hero-figure">
-        <figcaption>One point, two views</figcaption>
-        <canvas id="hero-canvas" aria-label="Two cameras project the same 3D point to their own image planes" role="img"></canvas>
+        <figcaption><span>One point, two views</span><button id="orbit-playback" class="small-button" type="button" hidden>Pause orbit</button></figcaption>
+        <div id="hero-view" class="hero-view">
+          <canvas aria-label="Two cameras project the same 3D point to their own image planes" role="img"></canvas>
+        </div>
         <div class="hero-key">
           <span><i class="swatch blue"></i>Camera 1</span>
           <span><i class="swatch green"></i>Camera 2</span>
@@ -52,7 +54,6 @@
     <nav id="lesson-tabs" class="lesson-tabs" aria-label="Classroom lessons"></nav>
     <div class="lesson-head">
       <div>
-        <p id="activity-name" class="course-eyebrow"></p>
         <h1 id="question"></h1>
         <p id="direction" class="directions"></p>
       </div>
@@ -161,7 +162,7 @@
     <nav class="progress-nav" id="progress-nav" aria-label="Continue through lessons"></nav>
   </section>
 </main>
-<footer class="site-footer"><div class="shell"><span>UCSB ECE / CMPSC 181</span><a href="https://github.com/UCSB-VRL/epipolar-geometry-visualization">Source and conventions</a></div></footer>
+<footer class="site-footer"><div class="shell"><span>Created by Awsaf Rahman</span><a href="https://github.com/UCSB-VRL/epipolar-geometry-visualization">Source and conventions</a></div></footer>
 <div id="enlarge-backdrop" hidden></div>
 <!-- SCRIPT -->
 </body>

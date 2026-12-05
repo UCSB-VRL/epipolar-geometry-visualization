@@ -13,6 +13,72 @@ const three = ([x,y,z]) => new T.Vector3(x,-y,-z);
 const world = ({x,y,z}) => [x,-y,-z];
 const camSymbol = ["₁","₂"];
 const overlaps = (a,b) => a[0]<b[2] && a[2]>b[0] && a[1]<b[3] && a[3]>b[1];
+const FLOOR_Y = -1.55;
+const STUDIO = {halfWidth:8,near:-3.5,far:15.5,wallHeight:1.9};
+const PREVIEW_STUDIO = {halfWidth:4.25,near:-1.75,far:5.75,wallHeight:1.05};
+
+function studioBackdrop({halfWidth,near,far,wallHeight}) {
+  const group=new T.Group();
+  const width=2*halfWidth, depth=far-near, centerZ=-(near+far)/2;
+  const surface=(w,h,color)=>new T.Mesh(new T.PlaneGeometry(w,h),
+    new T.MeshBasicMaterial({color,depthWrite:false}));
+  const floor=surface(width,depth,"#eaf2f8");
+  floor.rotation.x=-Math.PI/2;
+  floor.position.set(0,FLOOR_Y,centerZ);
+  floor.renderOrder=-5;
+  group.add(floor);
+
+  // Inward-facing walls recede into the background on whichever side the viewer is on.
+  const walls=[
+    [width,0,-far,0],[width,0,-near,Math.PI],
+    [depth,-halfWidth,centerZ,Math.PI/2],[depth,halfWidth,centerZ,-Math.PI/2],
+  ];
+  for (const [length,x,z,rotation] of walls) {
+    const wall=surface(length,wallHeight,"#e3edf5");
+    wall.rotation.y=rotation;
+    wall.position.set(x,FLOOR_Y+wallHeight/2,z);
+    wall.renderOrder=-4;
+    const cap=surface(length,.035,"#b3c7d7");
+    cap.position.set(0,wallHeight/2-.0175,.002);
+    cap.renderOrder=-3;
+    wall.add(cap);
+    group.add(wall);
+  }
+
+  const gridPoints=[];
+  for (let x=Math.ceil(-halfWidth); x<halfWidth; x++) {
+    gridPoints.push(new T.Vector3(x,FLOOR_Y+.004,-near),new T.Vector3(x,FLOOR_Y+.004,-far));
+  }
+  for (let z=Math.ceil(near); z<far; z++) {
+    gridPoints.push(new T.Vector3(-halfWidth,FLOOR_Y+.004,-z),new T.Vector3(halfWidth,FLOOR_Y+.004,-z));
+  }
+  const grid=new T.LineSegments(new T.BufferGeometry().setFromPoints(gridPoints),
+    new T.LineBasicMaterial({color:"#ccdce8",depthWrite:false}));
+  grid.renderOrder=-2;
+  group.add(grid);
+
+  const perimeter=[[-halfWidth,-near],[halfWidth,-near],[halfWidth,-far],[-halfWidth,-far],[-halfWidth,-near]];
+  const edge=new T.Line(new T.BufferGeometry().setFromPoints(perimeter.map(([x,z])=>new T.Vector3(x,FLOOR_Y+.006,z))),
+    new T.LineBasicMaterial({color:"#a9bfd0",depthWrite:false}));
+  edge.renderOrder=-1;
+  group.add(edge);
+  return {group,grid};
+}
+
+function shadowTexture() {
+  const canvas=document.createElement("canvas");
+  canvas.width=canvas.height=96;
+  const ctx=canvas.getContext("2d");
+  const gradient=ctx.createRadialGradient(48,48,0,48,48,47);
+  gradient.addColorStop(0,"rgba(47,75,104,.47)");
+  gradient.addColorStop(.46,"rgba(47,75,104,.27)");
+  gradient.addColorStop(1,"rgba(47,75,104,0)");
+  ctx.fillStyle=gradient;
+  ctx.fillRect(0,0,96,96);
+  const texture=new T.CanvasTexture(canvas);
+  texture.colorSpace=T.SRGBColorSpace;
+  return texture;
+}
 
 // Drawing helpers own no camera geometry; all vertices arrive in world coordinates.
 function mesh(vertices, faces, color, key, opacity) {
@@ -35,7 +101,7 @@ function mesh(vertices, faces, color, key, opacity) {
 }
 
 export class WorldView {
-  constructor(container, onSelect, onDrag) {
+  constructor(container, onSelect, onDrag, {preview=false} = {}) {
     this.container = container;
     this.onSelect = onSelect;
     this.onDrag = onDrag;
@@ -43,8 +109,13 @@ export class WorldView {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setClearColor("#f3f8fc");
     this.canvas = this.renderer.domElement;
-    this.canvas.tabIndex = 0;
-    this.canvas.setAttribute("aria-label","Interactive 3D scene. Drag to orbit, Shift-drag to pan, scroll to zoom. Use arrow keys to orbit.");
+    if (preview) {
+      this.canvas.setAttribute("role","img");
+      this.canvas.setAttribute("aria-label","Orbiting view of two cameras projecting a 3D point onto their image planes.");
+    } else {
+      this.canvas.tabIndex = 0;
+      this.canvas.setAttribute("aria-label","Interactive 3D scene. Drag to orbit, Shift-drag to pan, scroll to zoom. Use arrow keys to orbit.");
+    }
     container.append(this.canvas);
     this.labels = document.createElement("div");
     this.labels.className = "world-labels";
@@ -58,16 +129,18 @@ export class WorldView {
     this.scene.add(sunlight);
     this.dynamic = new T.Group();
     this.scene.add(this.dynamic);
-    this.grid = new T.GridHelper(36,36,"#a9bfd1","#d1dfe9");
-    this.grid.position.y = -1.55;
-    this.grid.material.transparent = true;
-    this.grid.material.opacity = .66;
-    this.scene.add(this.grid);
+    this.studio = preview ? PREVIEW_STUDIO : STUDIO;
+    const {group,grid}=studioBackdrop(this.studio);
+    this.grid=grid;
+    this.scene.add(group);
+    this.shadowTexture=shadowTexture();
     this.orbit = new T.PerspectiveCamera(40,1,.06,150);
     this.firstPerson = new T.PerspectiveCamera();
     this.controls = new OrbitControls(this.orbit,this.canvas);
     this.controls.minDistance = 1.6;
-    this.controls.maxDistance = 48;
+    this.controls.maxDistance = 36;
+    this.controls.cursor.set(0,-.2,-4);
+    this.controls.maxTargetRadius = 13;
     this.controls.addEventListener("change",() => this.render());
     this.raycaster = new T.Raycaster();
     this.raycaster.params.Line.threshold = .115;
@@ -77,7 +150,8 @@ export class WorldView {
     this.markers = [];
     this.pointTextures = new Map();
     this.setView("perspective");
-    this.bindPointers();
+    if (preview) this.controls.dispose();
+    else this.bindPointers();
     new ResizeObserver(() => this.resize()).observe(container);
   }
 
@@ -125,6 +199,18 @@ export class WorldView {
 
   solid(vertices, faces, color, key, opacity = 1) {
     this.dynamic.add(mesh(vertices,faces,color,key,opacity));
+  }
+
+  shadow([x,y,z], width, depth, yaw = 0) {
+    const {halfWidth,near,far}=this.studio;
+    if (Math.abs(x)>halfWidth || z<near || z>far || -y<FLOOR_Y) return;
+    const opacity=1/(1+.11*(-y-FLOOR_Y));
+    const material=new T.MeshBasicMaterial({map:this.shadowTexture,opacity,transparent:true,depthWrite:false});
+    const patch=new T.Mesh(new T.PlaneGeometry(width,depth),material);
+    patch.rotation.x=-Math.PI/2;
+    patch.rotateZ(-yaw*Math.PI/180);
+    patch.position.set(x,FLOOR_Y+.012,-z);
+    this.dynamic.add(patch);
   }
 
   marker(position, color, key, caption, radius = .072, offset = [9,-12]) {
@@ -230,6 +316,7 @@ export class WorldView {
       const corners = imageCorners(c);
       if (layers.bodies) {
         const parts = cameraParts(c), paint = cameraPaint(i);
+        this.shadow(fromCamera(c,[0,0,-.29]),1.40,1.02,c.yaw);
         for (const part of parts) this.solid(part.vertices,part.faces,paint[part.role],"c"+id);
         this.label(c.C,"C"+suffix,color,[0,0],parts.flatMap(part=>part.vertices));
       } else {
@@ -302,6 +389,7 @@ export class WorldView {
     if (layers.candidates) for (const item of candidates) {
       if (length(subtract(item.X,X))>.15) this.rayPoint(item.X,item.color,"candidate"+item.label,item.label);
     }
+    this.shadow(X,1.34,1.34);
     this.marker(X,"#e77925","X",null,objectRadius);
     this.label(add(X,[.19,-.39,0]),"X",COLORS.object,[7,-7]);
     this.render();
