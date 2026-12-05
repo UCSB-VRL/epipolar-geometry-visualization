@@ -20,7 +20,7 @@ function layerDefaults(index, lab=false) {
   return {
     grid:true, worldAxes:false, bodies:true, cameraAxes:false, optical:lab, planes:true,
     frustums:true, rays:true, baseline:true, epiPlane:false, lines:lab || index===2 || index===3,
-    epipoles:lab || index===3, candidates:true, labels:true,
+    epipoles:lab || index===3, lineFamily:false, candidates:true, labels:true,
   };
 }
 
@@ -306,6 +306,19 @@ function buildExperiment() {
       setPressed(choose,presetChoice===key);
       options.append(choose);
     }
+    const family = button("Show line family",()=>{
+      const layers=currentLayers();
+      layers.lineFamily=!layers.lineFamily;
+      syncFamily();
+      update();
+    });
+    function syncFamily() {
+      const enabled=currentLayers().lineFamily;
+      family.textContent=enabled?"Hide line family":"Show line family";
+      setPressed(family,enabled);
+    }
+    syncFamily();
+    options.append(family);
   }
   if (lesson===4) {
     const toggle=button("Image overlay",()=>{

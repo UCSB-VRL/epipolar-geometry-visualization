@@ -1,5 +1,8 @@
 import * as T from "three";
 import {OrbitControls} from "three/addons/controls/OrbitControls.js";
+import {Line2} from "three/addons/lines/Line2.js";
+import {LineGeometry} from "three/addons/lines/LineGeometry.js";
+import {LineMaterial} from "three/addons/lines/LineMaterial.js";
 import {
   add, atDepth, cameraParts, clipLine, cross, fromCamera,
   imageCorners, length, objectRadius, planeDepth, scale, subtract,
@@ -68,8 +71,11 @@ export class WorldView {
     this.controls.addEventListener("change",() => this.render());
     this.raycaster = new T.Raycaster();
     this.raycaster.params.Line.threshold = .115;
+    this.raycaster.params.Line2 = {threshold:4};
+    this.raycaster.params.Points.threshold = .12;
     this.view = "perspective";
     this.markers = [];
+    this.pointTextures = new Map();
     this.setView("perspective");
     this.bindPointers();
     new ResizeObserver(() => this.resize()).observe(container);
@@ -102,13 +108,16 @@ export class WorldView {
     this.render();
   }
 
-  line(points, color, key, opacity = 1, dashed = false) {
-    const geometry = new T.BufferGeometry().setFromPoints(points.map(three));
+  line(points, color, key, {opacity=1,dashed=false,width=1} = {}) {
+    const positions = points.map(three);
     const props = {color, opacity, transparent:opacity<1, depthWrite:opacity===1};
-    const material = dashed
-      ? new T.LineDashedMaterial({...props,dashSize:.14,gapSize:.10})
-      : new T.LineBasicMaterial(props);
-    const object = new T.Line(geometry,material);
+    const dashes = {dashSize:.14,gapSize:.10};
+    // WebGL's native line width is effectively fixed at one pixel on many devices.
+    const object = width>1
+      ? new Line2(new LineGeometry().setFromPoints(positions),
+        new LineMaterial({...props,...dashes,dashed,linewidth:width,alphaToCoverage:!dashed}))
+      : new T.Line(new T.BufferGeometry().setFromPoints(positions),dashed
+        ? new T.LineDashedMaterial({...props,...dashes}) : new T.LineBasicMaterial(props));
     if (dashed) object.computeLineDistances();
     object.userData.key = key;
     this.dynamic.add(object);
@@ -119,9 +128,7 @@ export class WorldView {
   }
 
   marker(position, color, key, caption, radius = .072, offset = [9,-12]) {
-    const material = key.startsWith("candidate")
-      ? new T.MeshBasicMaterial({color, fog:false, toneMapped:false})
-      : new T.MeshStandardMaterial({color, roughness:.5, emissive:color, emissiveIntensity:.13});
+    const material = new T.MeshStandardMaterial({color, roughness:.5, emissive:color, emissiveIntensity:.13});
     const object = new T.Mesh(new T.SphereGeometry(radius,16,10),material);
     object.position.copy(three(position));
     object.userData.key = key;
@@ -129,7 +136,33 @@ export class WorldView {
     this.label(position,caption,color,offset);
   }
 
-  imagePoint(camera, pixel, color, key, caption, offset, radius = .042, hollow = false) {
+  rayPoint(position, color, key, caption) {
+    if (!this.pointTextures.has(color)) {
+      const canvas=document.createElement("canvas");
+      canvas.width=canvas.height=48;
+      const ctx=canvas.getContext("2d");
+      ctx.beginPath();
+      ctx.arc(24,24,22,0,Math.PI*2);
+      ctx.fillStyle="#fff";
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(24,24,17,0,Math.PI*2);
+      ctx.fillStyle=color;
+      ctx.fill();
+      const texture=new T.CanvasTexture(canvas);
+      texture.colorSpace=T.SRGBColorSpace;
+      this.pointTextures.set(color,texture);
+    }
+    const geometry=new T.BufferGeometry().setFromPoints([three(position)]);
+    const material=new T.PointsMaterial({map:this.pointTextures.get(color),size:12,sizeAttenuation:false,
+      transparent:true,depthWrite:false,fog:false,toneMapped:false});
+    const dot=new T.Points(geometry,material);
+    dot.userData.key=key;
+    this.dynamic.add(dot);
+    this.label(position,caption,color,[9,-14]);
+  }
+
+  imagePoint(camera, pixel, color, key, caption, offset, radius = .051, hollow = false) {
     const point = atDepth(camera,pixel,planeDepth);
     const normal = three(fromCamera(camera,[0,0,1])).sub(three(camera.C)).normalize();
     const rotation = new T.Quaternion().setFromUnitVectors(new T.Vector3(0,0,1),normal);
@@ -138,7 +171,7 @@ export class WorldView {
       color, side:T.DoubleSide, fog:false, toneMapped:false,
       polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-2,
     }));
-    const outline = new T.Mesh(new T.RingGeometry(radius,radius+.006,24),new T.MeshBasicMaterial({
+    const outline = new T.Mesh(new T.RingGeometry(radius,radius+.009,24),new T.MeshBasicMaterial({
       color:"#fff", side:T.DoubleSide, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-2,
     }));
     for (const part of [disk,outline]) {
@@ -182,7 +215,7 @@ export class WorldView {
     if (count===2 && model.B>1e-8) {
       const [a,b] = cameras.map(c=>c.C);
       if (layers.baseline) {
-        this.line([a,b],"#526b80","baseline",1,true);
+        this.line([a,b],"#526b80","baseline",{dashed:true,width:1.5,opacity:.85});
         this.label(scale(add(a,b),.5),"B","#425d74",[0,14]);
       }
       if (layers.epiPlane && length(cross(subtract(b,a),subtract(X,a)))>1e-8) {
@@ -204,18 +237,18 @@ export class WorldView {
       }
       if (layers.planes) {
         this.solid(corners,[[0,1,2,3]],color,"plane"+id,.12);
-        this.line([...corners,corners[0]],color,"plane"+id,.96);
+        this.line([...corners,corners[0]],color,"plane"+id,{width:1.9});
         for (const [a,b] of [
           [[c.cx,c.cy-11],[c.cx,c.cy+11]], [[c.cx-11,c.cy],[c.cx+11,c.cy]],
-        ]) this.line([atDepth(c,a,planeDepth),atDepth(c,b,planeDepth)],color,"plane"+id,.55);
+        ]) this.line([atDepth(c,a,planeDepth),atDepth(c,b,planeDepth)],color,"plane"+id,{opacity:.48});
         this.label(corners[0],"I"+suffix,color,[4,-16]);
       }
       if (layers.frustums) {
-        for (const point of corners) this.line([c.C,point],color,"frustum"+id,.56);
+        for (const point of corners) this.line([c.C,point],color,"frustum"+id,{opacity:.28});
       }
       if (layers.optical) {
         const tip = fromCamera(c,[0,0,2.22]);
-        this.line([c.C,tip],color,"optical"+id,.9,true);
+        this.line([c.C,tip],color,"optical"+id,{opacity:.75,dashed:true});
         this.label(tip,"f"+suffix,color);
       }
       if (layers.cameraAxes) {
@@ -236,37 +269,38 @@ export class WorldView {
           if (i===1) {
             for (const item of candidates) {
               // A sightline passes through both the candidate and its image-plane mark.
-              this.line([c.C,item.X],item.color,"candidate"+item.label,.66);
+              this.line([c.C,item.X],item.color,"candidate"+item.label,{opacity:.72,width:1.65});
             }
           }
         }
-        this.line([c.C,end],color,"ray"+id,.91);
+        this.line([c.C,end],color,"ray"+id,{opacity:.94,width:2.2});
       }
       if (displayLines[i]) {
         for (const coeff of [...model.fans.map(f=>f[i]), l[i]]) {
           const clipped = clipLine(coeff,c.width,c.height);
           if (!clipped) continue;
           const endpoints = clipped.map(pixel=>atDepth(c,pixel,planeDepth));
-          this.line(endpoints,COLORS.epi,"l"+id,coeff===l[i]?1:.40);
-          if (coeff===l[i]) this.label(scale(add(...endpoints),.5),"ℓ"+suffix,COLORS.epi,[8,-18]);
+          const active=coeff===l[i];
+          this.line(endpoints,COLORS.epi,"l"+id,active?{width:2.55}:{opacity:.38});
+          if (active) this.label(scale(add(...endpoints),.5),"ℓ"+suffix,COLORS.epi,[8,-18]);
         }
       }
       if (layers.epipoles && count===2 && e[i].status==="visible") {
-        this.imagePoint(c,e[i].p,COLORS.epi,"e"+id,"e"+suffix,[7,8]);
+        this.imagePoint(c,e[i].p,COLORS.epi,"e"+id,"e"+suffix,[8,9],.066);
       }
       const projected = layers.candidates ? candidates.filter(item=>item.p[i].status==="visible") : [];
       if (i===1) {
         projected.forEach((item,j)=>this.imagePoint(c,item.p[i].p,item.color,
-          "candidate"+item.label,item.label+"′",[-4,j%2===0?-20:8],.030));
+          "candidate"+item.label,item.label+"′",[-4,j%2===0?-20:8],.037));
       }
       if (p[i].status==="visible") {
         const caption = i===0 && projected.length ? "p₁ (A–D)" : "p"+suffix;
         const hollow = i===1 && projected.length>0;
-        this.imagePoint(c,p[i].p,color,"p"+id,caption,hollow?[7,11]:[7,-17],.042,hollow);
+        this.imagePoint(c,p[i].p,color,"p"+id,caption,hollow?[8,12]:[8,-17],.051,hollow);
       }
     }
     if (layers.candidates) for (const item of candidates) {
-      if (length(subtract(item.X,X))>.15) this.marker(item.X,item.color,"candidate"+item.label,item.label,.071);
+      if (length(subtract(item.X,X))>.15) this.rayPoint(item.X,item.color,"candidate"+item.label,item.label);
     }
     this.marker(X,"#e77925","X",null,objectRadius);
     this.label(add(X,[.19,-.39,0]),"X",COLORS.object,[7,-7]);

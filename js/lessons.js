@@ -22,7 +22,7 @@ export const ACTIVITIES = [
   {
     name:"Epipoles", question:"Where does the other camera appear?",
     direction:"Move X, then compare the inward-looking and parallel camera presets.",
-    takeaway:"An epipole is the image of the other camera center. Moving X rotates lines about a finite epipole. With parallel horizontal stereo, the epipoles are at infinity.",
+    takeaway:"An epipole is the image of the other camera center. Each epipolar plane contains the baseline, so its line passes through the same epipole. With parallel horizontal stereo, the epipoles are at infinity and the lines are parallel.",
     slider:"Object horizontal position", units:"units", min:-.60, max:.60, step:.02,
   },
   {
@@ -82,7 +82,7 @@ export function sceneModel(settings, lesson, mode, layers) {
   const displayLines = [0,1].map(i=>layers.lines && !oneCamera &&
     !(mode==="classroom" && lesson===2 && i===0));
   const offsets = [[-.70,-1.30,.6],[.35,1.32,.8],[-.8,.64,1.2],[.85,-.63,.65]];
-  const fans = lesson === 3 && mode === "classroom"
+  const fans = lesson === 3 && mode === "classroom" && layers.lineFamily
     ? offsets.map(offset => stereo(...cameras, settings.X.map((v,i) => v+offset[i])).l)
     : [];
   return {...result, candidates, oneCamera, displayLines, fans, layers};

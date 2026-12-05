@@ -78,6 +78,13 @@ try {
   const e1=await epipole(1), e2=await epipole(2);
   assert.match(await page.locator("#sensor-readout1").innerText(),/e₁ visible/);
   assert.match(await page.locator("#sensor-readout2").innerText(),/e₂ visible/);
+  const image1=page.locator("#sensor1");
+  const singleLine=await image1.evaluate(canvas=>canvas.toDataURL());
+  await page.getByRole("button",{name:"Show line family"}).click();
+  assert.notEqual(await image1.evaluate(canvas=>canvas.toDataURL()),singleLine);
+  assert.equal(await epipole(1),e1);
+  await page.getByRole("button",{name:"Hide line family"}).click();
+  assert.equal(await image1.evaluate(canvas=>canvas.toDataURL()),singleLine);
   await slider(.54);
   assert.equal(await epipole(1),e1);
   assert.equal(await epipole(2),e2);

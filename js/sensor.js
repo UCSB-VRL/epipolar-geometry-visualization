@@ -88,6 +88,13 @@ function planeGrid(ctx,camera) {
   for (let i=1;i<6;i++) line(ctx,[[0,height*i/6],[width,height*i/6]],"#dce8f1",1.35);
 }
 
+function sensorBorder(ctx,camera,color,cssScale) {
+  const width=1.6/cssScale;
+  ctx.lineWidth=width;
+  ctx.strokeStyle=color;
+  ctx.strokeRect(width/2,width/2,camera.width-width,camera.height-width);
+}
+
 function principalPoint(ctx,c) {
   line(ctx,[[c.cx-12,c.cy],[c.cx+12,c.cy]],"#596c7c",2);
   line(ctx,[[c.cx,c.cy-12],[c.cx,c.cy+12]],"#596c7c",2);
@@ -157,12 +164,12 @@ export class SensorView {
     this.hits.push({p:[c.cx,c.cy], key:"principal"+id, r:16});
     if (!oneCamera && layers.bodies) drawCamera(ctx,c,cameras[1-i],1-i);
     if (displayLines[i]) {
-      for (const fan of fans) line(ctx,clipLine(fan[i],c.width,c.height),"#c0a1dc",2);
-      line(ctx,clipLine(l[i],c.width,c.height),COLORS.epi,3.0);
+      for (const fan of fans) line(ctx,clipLine(fan[i],c.width,c.height),"#c0a1dc",1/frame.cssScale);
+      line(ctx,clipLine(l[i],c.width,c.height),COLORS.epi,2.1/frame.cssScale);
       this.line = l[i];
     }
     const visible = layers.candidates ? candidates.filter(item=>item.p[i].status==="visible") : [];
-    const candidateRadius = Math.max(7,3.8/frame.cssScale);
+    const candidateRadius = Math.max(7,4.55/frame.cssScale);
     ctx.globalAlpha=visible.length ? .33 : 1;
     drawSphere(ctx,c,X);
     ctx.globalAlpha=1;
@@ -180,13 +187,13 @@ export class SensorView {
         const radius=candidateRadius+5;
         ctx.beginPath();
         ctx.arc(point[0],point[1],radius,0,Math.PI*2);
-        ctx.lineWidth=3.4;
+        ctx.lineWidth=1.8/frame.cssScale;
         ctx.strokeStyle=color;
         ctx.stroke();
         pointLabel(ctx,"p₂",point[0],point[1]+radius+Math.max(19,11/frame.cssScale),color,bounds,"center");
         this.hits.push({p:point,key:"p2",r:radius+5});
       } else {
-        dot(ctx,point,color,Math.max(7.7,3.8/frame.cssScale),i===0?(visible.length?"p₁ (A–D)":"p₁"):"p₂",bounds);
+        dot(ctx,point,color,Math.max(7.7,4.55/frame.cssScale),i===0?(visible.length?"p₁ (A–D)":"p₁"):"p₂",bounds);
         this.hits.unshift({p:point,key:"p"+id,r:16});
       }
     }
@@ -195,7 +202,7 @@ export class SensorView {
       const [x,y] = point;
       line(ctx,[[x-11,y],[x+11,y]],COLORS.camera[1-i],2.4);
       line(ctx,[[x,y-11],[x,y+11]],COLORS.camera[1-i],2.4);
-      dot(ctx,point,COLORS.epi,7.2,id===1?"e₁":"e₂",bounds,COLORS.epi,"left");
+      dot(ctx,point,COLORS.epi,Math.max(8,5.2/frame.cssScale),id===1?"e₁":"e₂",bounds,COLORS.epi,"left");
       this.hits.unshift({p:point,key:"e"+id,r:18});
     }
     if (p[i].status!=="visible") {
@@ -203,6 +210,7 @@ export class SensorView {
       ctx.fillStyle=COLORS.ink;
       ctx.fillText("X · "+p[i].status,20,c.height-19);
     }
+    sensorBorder(ctx,c,i===0?"#8fb1cd":"#88b8aa",frame.cssScale);
     ctx.restore();
   }
 }
@@ -241,6 +249,7 @@ export class DisparityView {
       const label = "d = "+this.depth.d.toFixed(1)+" px";
       ctx.fillText(label,(a[0]+b[0]-ctx.measureText(label).width)/2,y-10);
     }
+    sensorBorder(ctx,c,"#a3b7c6",frame.cssScale);
     ctx.restore();
   }
 }

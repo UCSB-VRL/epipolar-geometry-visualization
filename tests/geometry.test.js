@@ -66,6 +66,17 @@ test("both camera centers and X are visible in the finite epipole preset",()=>{
   }
 });
 
+test("the optional epipole line family shares the same fixed epipoles",()=>{
+  const settings=classroom(3);
+  const basic=sceneModel(settings,3,"classroom",{lines:true});
+  assert.equal(basic.fans.length,0);
+  const withFamily=sceneModel(settings,3,"classroom",{lines:true,lineFamily:true});
+  assert.ok(withFamily.fans.length>1);
+  for (const pair of withFamily.fans) {
+    pair.forEach((line,i)=>close(dot(line,withFamily.e[i].p),0));
+  }
+});
+
 test("correct correspondences satisfy the epipolar constraint for different intrinsics",()=>{
   const a=calibrate(camera([.3,-.4,0],{yaw:26,pitch:-5,roll:8,fx:511,fy:476,cx:287,cy:256}));
   const b=calibrate(camera([2.1,.7,.1],{yaw:-17,pitch:15,roll:-8,fx:402,fy:430,cx:348,cy:220}));
