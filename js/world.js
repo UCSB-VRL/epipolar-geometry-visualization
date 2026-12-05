@@ -105,13 +105,14 @@ export class WorldView {
     this.container = container;
     this.onSelect = onSelect;
     this.onDrag = onDrag;
+    this.preview = preview;
     this.renderer = new T.WebGLRenderer({antialias:true, alpha:false});
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setClearColor("#f3f8fc");
     this.canvas = this.renderer.domElement;
     if (preview) {
       this.canvas.setAttribute("role","img");
-      this.canvas.setAttribute("aria-label","Orbiting view of two cameras projecting a 3D point onto their image planes.");
+      this.canvas.setAttribute("aria-label","Orbiting view of two cameras, the projected point, and the two epipoles.");
     } else {
       this.canvas.tabIndex = 0;
       this.canvas.setAttribute("aria-label","Interactive 3D scene. Drag to orbit, Shift-drag to pan, scroll to zoom. Use arrow keys to orbit.");
@@ -222,7 +223,7 @@ export class WorldView {
     this.label(position,caption,color,offset);
   }
 
-  rayPoint(position, color, key, caption) {
+  flatPoint(position, color, key, caption, {size=12,offset=[9,-14],overlay=false} = {}) {
     if (!this.pointTextures.has(color)) {
       const canvas=document.createElement("canvas");
       canvas.width=canvas.height=48;
@@ -240,16 +241,22 @@ export class WorldView {
       this.pointTextures.set(color,texture);
     }
     const geometry=new T.BufferGeometry().setFromPoints([three(position)]);
-    const material=new T.PointsMaterial({map:this.pointTextures.get(color),size:12,sizeAttenuation:false,
-      transparent:true,depthWrite:false,fog:false,toneMapped:false});
+    const material=new T.PointsMaterial({map:this.pointTextures.get(color),size,sizeAttenuation:false,
+      transparent:true,depthTest:!overlay,depthWrite:false,fog:false,toneMapped:false});
     const dot=new T.Points(geometry,material);
+    if (overlay) dot.renderOrder=3;
     dot.userData.key=key;
     this.dynamic.add(dot);
-    this.label(position,caption,color,[9,-14]);
+    this.label(position,caption,color,offset);
   }
 
-  imagePoint(camera, pixel, color, key, caption, offset, radius = .051, hollow = false) {
+  imagePoint(camera, pixel, color, key, caption, offset, radius = .059, hollow = false) {
     const point = atDepth(camera,pixel,planeDepth);
+    if (this.preview) {
+      // Keep the marks round and legible even when the orbit sees a plane edge-on.
+      this.flatPoint(point,color,key,caption,{size:key.startsWith("e")?12:13,offset,overlay:true});
+      return;
+    }
     const normal = three(fromCamera(camera,[0,0,1])).sub(three(camera.C)).normalize();
     const rotation = new T.Quaternion().setFromUnitVectors(new T.Vector3(0,0,1),normal);
     const shape = hollow ? new T.RingGeometry(radius*.71,radius,24) : new T.CircleGeometry(radius,24);
@@ -257,7 +264,7 @@ export class WorldView {
       color, side:T.DoubleSide, fog:false, toneMapped:false,
       polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-2,
     }));
-    const outline = new T.Mesh(new T.RingGeometry(radius,radius+.009,24),new T.MeshBasicMaterial({
+    const outline = new T.Mesh(new T.RingGeometry(radius,radius+.013,24),new T.MeshBasicMaterial({
       color:"#fff", side:T.DoubleSide, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-2,
     }));
     for (const part of [disk,outline]) {
@@ -302,13 +309,11 @@ export class WorldView {
       const [a,b] = cameras.map(c=>c.C);
       if (layers.baseline) {
         this.line([a,b],"#526b80","baseline",{dashed:true,width:1.5,opacity:.85});
-        this.label(scale(add(a,b),.5),"B","#425d74",[0,14]);
+        if (!this.preview) this.label(scale(add(a,b),.5),"B","#425d74",[0,14]);
       }
       if (layers.epiPlane && length(cross(subtract(b,a),subtract(X,a)))>1e-8) {
-        const direction = subtract(X,a);
-        this.solid([a,b,add(b,scale(direction,1.13)),add(a,scale(direction,1.13))],
-          [[0,1,2,3]],COLORS.epi,"epiPlane",.16);
-        this.label(add(scale(add(a,b),.5),scale(direction,.62)),"Π",COLORS.epi);
+        this.solid([a,b,X],[[0,1,2]],COLORS.epi,"epiPlane",.16);
+        this.label(scale(add(add(a,b),X),1/3),"Π",COLORS.epi,[7,-7]);
       }
     }
     for (let i=0; i<count; i++) {
@@ -328,7 +333,7 @@ export class WorldView {
         for (const [a,b] of [
           [[c.cx,c.cy-11],[c.cx,c.cy+11]], [[c.cx-11,c.cy],[c.cx+11,c.cy]],
         ]) this.line([atDepth(c,a,planeDepth),atDepth(c,b,planeDepth)],color,"plane"+id,{opacity:.48});
-        this.label(corners[0],"I"+suffix,color,[4,-16]);
+        if (!this.preview) this.label(corners[0],"I"+suffix,color,[4,-16]);
       }
       if (layers.frustums) {
         for (const point of corners) this.line([c.C,point],color,"frustum"+id,{opacity:.28});
@@ -373,7 +378,8 @@ export class WorldView {
         }
       }
       if (layers.epipoles && count===2 && e[i].status==="visible") {
-        this.imagePoint(c,e[i].p,COLORS.epi,"e"+id,"e"+suffix,[8,9],.066);
+        const offset=this.preview && i===1?[-20,9]:[8,9];
+        this.imagePoint(c,e[i].p,COLORS.epi,"e"+id,"e"+suffix,offset,.066);
       }
       const projected = layers.candidates ? candidates.filter(item=>item.p[i].status==="visible") : [];
       if (i===1) {
@@ -383,11 +389,12 @@ export class WorldView {
       if (p[i].status==="visible") {
         const caption = i===0 && projected.length ? "p₁ (A–D)" : "p"+suffix;
         const hollow = i===1 && projected.length>0;
-        this.imagePoint(c,p[i].p,color,"p"+id,caption,hollow?[8,12]:[8,-17],.051,hollow);
+        const offset=hollow?[8,12]:this.preview && i===1?[-20,-18]:[8,-18];
+        this.imagePoint(c,p[i].p,color,"p"+id,caption,offset,hollow ? .054 : .059,hollow);
       }
     }
     if (layers.candidates) for (const item of candidates) {
-      if (length(subtract(item.X,X))>.15) this.rayPoint(item.X,item.color,"candidate"+item.label,item.label);
+      if (length(subtract(item.X,X))>.15) this.flatPoint(item.X,item.color,"candidate"+item.label,item.label);
     }
     this.shadow(X,1.34,1.34);
     this.marker(X,"#e77925","X",null,objectRadius);
@@ -448,6 +455,12 @@ export class WorldView {
     for (const {element,x,y,offset,obstacle,body} of markers) {
       const w=element.offsetWidth, h=element.offsetHeight;
       const [ax,ay,bx,by]=obstacle;
+      if (this.preview) {
+        // A camera move should carry a label with its anchor, without flipping sides.
+        const [px,py]=body?[x-w/2,by+7]:[x+offset[0],y+offset[1]];
+        element.style.transform=`translate(${px}px,${py}px)`;
+        continue;
+      }
       const placements=body
         ? [[x-w/2,by+7],[x-w/2,ay-h-7],[ax-w-7,y-h/2],[bx+7,y-h/2]]
         : [[x+offset[0],y+offset[1]],[x+8,y-h-8],[x-w-8,y-h-8],[x+8,y+7],

@@ -48,6 +48,10 @@ function drawFallback(canvas) {
       path(corners.map(map),color,1.8,color+"2B");
       path([map(c.C),map(config.X)],color,2.7);
       marker(atDepth(c,project(c,config.X).p,planeDepth),i?"p₂":"p₁",color,6,i?[11,-10]:[-29,-10]);
+      const epipole=project(c,cameras[1-i].C);
+      if (epipole.status==="visible") {
+        marker(atDepth(c,epipole.p,planeDepth),i?"e₂":"e₁",COLORS.epi,6,i?[-20,21]:[6,21]);
+      }
       marker(c.C,i?"C₂":"C₁",color,10,i?[12,25]:[-25,25]);
     });
     marker(config.X,"X",COLORS.object,12,[15,-14]);
@@ -96,7 +100,7 @@ export function showHero(container,button) {
     attempted=true;
     try {
       view=new WorldView(container,null,null,{preview:true});
-      const layers={grid:true,bodies:true,planes:true,rays:true,baseline:true,epiPlane:true,labels:true};
+      const layers={grid:true,bodies:true,planes:true,rays:true,baseline:true,epiPlane:true,epipoles:true,labels:true};
       view.update(sceneModel(preset("visible"),3,"classroom",layers));
       fallback.hidden=true;
       renderOrbit();

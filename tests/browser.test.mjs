@@ -41,6 +41,9 @@ try {
   const pause=page.getByRole("button",{name:"Pause orbit"});
   await pause.waitFor();
   const orbit=page.getByRole("img",{name:/Orbiting view of two cameras/});
+  for (const symbol of ["p₁","p₂","e₁","e₂"]) {
+    await page.locator("#hero-view .world-labels span").filter({hasText:new RegExp("^"+symbol+"$")}).waitFor();
+  }
   const opening=await orbit.screenshot();
   await page.waitForTimeout(450);
   assert.notDeepEqual(await orbit.screenshot(),opening);
