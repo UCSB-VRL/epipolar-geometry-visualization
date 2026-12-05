@@ -1,0 +1,330 @@
+import * as T from "three";
+import {OrbitControls} from "three/addons/controls/OrbitControls.js";
+import {
+  add, atDepth, BOX_EDGES, BOX_FACES, cameraVertices, clipLine, cross, fromCamera,
+  imageCorners, length, objectVertices, planeDepth, scale, subtract,
+} from "./geometry.js";
+import {COLORS} from "./lessons.js";
+
+const three = ([x,y,z]) => new T.Vector3(x,-y,-z);
+const world = ({x,y,z}) => [x,-y,-z];
+const camSymbol = ["₁","₂"];
+
+// Drawing helpers own no camera geometry; all vertices arrive in world coordinates.
+function mesh(vertices, faces, color, key, opacity) {
+  const pos = [];
+  for (const [a,b,c,d] of faces) {
+    for (const i of d === undefined ? [a,b,c] : [a,b,c,a,c,d]) three(vertices[i]).toArray(pos,pos.length);
+  }
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute("position",new T.Float32BufferAttribute(pos,3));
+  geometry.computeVertexNormals();
+  const material = new T.MeshStandardMaterial({
+    color, side:T.DoubleSide, opacity, transparent:opacity<1, depthWrite:opacity===1,
+    roughness:.74, metalness:0,
+  });
+  const object = new T.Mesh(geometry,material);
+  object.userData.key = key;
+  return object;
+}
+
+export class WorldView {
+  constructor(container, onSelect, onDrag) {
+    this.container = container;
+    this.onSelect = onSelect;
+    this.onDrag = onDrag;
+    this.renderer = new T.WebGLRenderer({antialias:true, alpha:false});
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setClearColor("#f3f8fc");
+    this.canvas = this.renderer.domElement;
+    this.canvas.tabIndex = 0;
+    this.canvas.setAttribute("aria-label","Interactive 3D scene. Drag to orbit, Shift-drag to pan, scroll to zoom. Use arrow keys to orbit.");
+    container.append(this.canvas);
+    this.labels = document.createElement("div");
+    this.labels.className = "world-labels";
+    this.labels.setAttribute("aria-hidden","true");
+    container.append(this.labels);
+    this.scene = new T.Scene();
+    this.scene.fog = new T.Fog("#f3f8fc", 26, 46);
+    this.scene.add(new T.HemisphereLight("#fbfeff","#a9b8c7",2.2));
+    const sunlight = new T.DirectionalLight("#ffffff",2.35);
+    sunlight.position.set(-4,8,3);
+    this.scene.add(sunlight);
+    this.dynamic = new T.Group();
+    this.scene.add(this.dynamic);
+    this.grid = new T.GridHelper(36,36,"#a9bfd1","#d1dfe9");
+    this.grid.position.y = -1.55;
+    this.grid.material.transparent = true;
+    this.grid.material.opacity = .66;
+    this.scene.add(this.grid);
+    this.orbit = new T.PerspectiveCamera(40,1,.06,150);
+    this.firstPerson = new T.PerspectiveCamera();
+    this.controls = new OrbitControls(this.orbit,this.canvas);
+    this.controls.minDistance = 1.6;
+    this.controls.maxDistance = 48;
+    this.controls.addEventListener("change",() => this.render());
+    this.raycaster = new T.Raycaster();
+    this.raycaster.params.Line.threshold = .115;
+    this.view = "perspective";
+    this.markers = [];
+    this.setView("perspective");
+    this.bindPointers();
+    new ResizeObserver(() => this.resize()).observe(container);
+  }
+
+  resize() {
+    this.width = Math.max(1,this.container.clientWidth);
+    this.height = Math.max(1,this.container.clientHeight);
+    this.orbit.aspect = this.width / this.height;
+    this.orbit.updateProjectionMatrix();
+    this.renderer.setSize(this.width,this.height,false);
+    this.render();
+  }
+
+  setView(name) {
+    this.view = name;
+    const target = new T.Vector3(0,-.1,-3.0);
+    const positions = {
+      perspective:[7,5.6,6.1], top:[0,12,-2.98], side:[13.2,.38,-3],
+      front:[0,1.10,10.8],
+    };
+    if (name in positions) {
+      this.controls.enabled = true;
+      this.controls.target.copy(target);
+      this.orbit.position.set(...positions[name]);
+      this.controls.update();
+    } else {
+      this.controls.enabled = false;
+    }
+    this.render();
+  }
+
+  line(points, color, key, opacity = 1, dashed = false) {
+    const geometry = new T.BufferGeometry().setFromPoints(points.map(three));
+    const props = {color, opacity, transparent:opacity<1, depthWrite:opacity===1};
+    const material = dashed
+      ? new T.LineDashedMaterial({...props,dashSize:.14,gapSize:.10})
+      : new T.LineBasicMaterial(props);
+    const object = new T.Line(geometry,material);
+    if (dashed) object.computeLineDistances();
+    object.userData.key = key;
+    this.dynamic.add(object);
+  }
+
+  solid(vertices, faces, color, key, opacity = 1) {
+    this.dynamic.add(mesh(vertices,faces,color,key,opacity));
+  }
+
+  marker(position, color, key, caption, radius = .072, offset = [9,-12]) {
+    const material = new T.MeshStandardMaterial({color, roughness:.5, emissive:color, emissiveIntensity:.13});
+    const object = new T.Mesh(new T.SphereGeometry(radius,16,10),material);
+    object.position.copy(three(position));
+    object.userData.key = key;
+    this.dynamic.add(object);
+    this.label(position,caption,color,offset);
+  }
+
+  label(position, text, color, offset = [8,-10]) {
+    if (!text || !this.model.layers.labels) return;
+    const element = document.createElement("span");
+    element.textContent = text;
+    element.style.color = color;
+    this.labels.append(element);
+    this.markers.push({element, position:three(position), offset});
+  }
+
+  update(model) {
+    this.model = model;
+    for (const object of [...this.dynamic.children]) {
+      this.dynamic.remove(object);
+      object.geometry.dispose();
+      object.material.dispose();
+    }
+    this.labels.replaceChildren();
+    this.markers = [];
+    const {cameras, X, p, e, l, candidates, layers, oneCamera} = model;
+    this.grid.visible = layers.grid;
+    const count = oneCamera ? 1 : 2;
+    if (layers.worldAxes) {
+      const origin = [-3.2,.55,.2];
+      [[1,0,0],[0,.82,0],[0,0,1]].forEach((dir,i) => {
+        const tip = add(origin,dir);
+        this.line([origin,tip],["#af4746","#00806b","#176ac2"][i],"worldAxes");
+        this.label(tip,["X","Y","Z"][i],COLORS.ink);
+      });
+    }
+    if (count===2 && model.B>1e-8) {
+      const [a,b] = cameras.map(c=>c.C);
+      if (layers.baseline) {
+        this.line([a,b],"#526b80","baseline",1,true);
+        this.label(scale(add(a,b),.5),"B","#425d74",[0,14]);
+      }
+      if (layers.epiPlane && length(cross(subtract(b,a),subtract(X,a)))>1e-8) {
+        const direction = subtract(X,a);
+        this.solid([a,b,add(b,scale(direction,1.13)),add(a,scale(direction,1.13))],
+          [[0,1,2,3]],COLORS.epi,"epiPlane",.16);
+        this.label(add(scale(add(a,b),.5),scale(direction,.62)),"Π",COLORS.epi);
+      }
+    }
+    for (let i=0; i<count; i++) {
+      const c = cameras[i], id = i+1, suffix = camSymbol[i], color = COLORS.camera[i];
+      const corners = imageCorners(c);
+      if (layers.bodies) {
+        const verts = cameraVertices(c);
+        this.solid(verts,BOX_FACES,color,"c"+id);
+        for (const [a,b] of BOX_EDGES) this.line([verts[a],verts[b]],color,"c"+id,.78);
+        this.line([c.C,fromCamera(c,[0,0,-.49])],color,"c"+id);
+      }
+      this.marker(c.C,color,"c"+id,"C"+suffix,.093,[-19,-15]);
+      if (layers.planes) {
+        this.solid(corners,[[0,1,2,3]],color,"plane"+id,.12);
+        this.line([...corners,corners[0]],color,"plane"+id,.96);
+        for (const [a,b] of [
+          [[c.cx,0],[c.cx,c.height]], [[0,c.cy],[c.width,c.cy]],
+        ]) this.line([atDepth(c,a,planeDepth),atDepth(c,b,planeDepth)],color,"plane"+id,.42,true);
+        this.label(corners[0],"I"+suffix,color,[4,-16]);
+      }
+      if (layers.frustums) {
+        for (const point of corners) this.line([c.C,point],color,"frustum"+id,.56);
+      }
+      if (layers.optical) {
+        const tip = fromCamera(c,[0,0,2.22]);
+        this.line([c.C,tip],color,"optical"+id,.9,true);
+        this.label(tip,"f"+suffix,color);
+      }
+      if (layers.cameraAxes) {
+        for (const [axis,v] of [["x",[.62,0,0]],["y",[0,.62,0]],["z",[0,0,.66]]]) {
+          const end = fromCamera(c,v);
+          this.line([c.C,end],color,"axes"+id);
+          this.label(end,axis+suffix,color);
+        }
+      }
+      if (layers.rays) this.line([c.C,X],color,"ray"+id,.91);
+      if (layers.lines && count===2) {
+        for (const coeff of [...model.fans.map(f=>f[i]), l[i]]) {
+          const clipped = clipLine(coeff,c.width,c.height);
+          if (!clipped) continue;
+          const endpoints = clipped.map(pixel=>atDepth(c,pixel,planeDepth));
+          this.line(endpoints,COLORS.epi,"l"+id,coeff===l[i]?1:.40);
+          if (coeff===l[i]) this.label(scale(add(...endpoints),.5),"ℓ"+suffix,COLORS.epi,[8,-18]);
+        }
+      }
+      if (layers.epipoles && count===2 && e[i].status==="visible") {
+        this.marker(atDepth(c,e[i].p,planeDepth),COLORS.epi,"e"+id,"e"+suffix,.069,[6,13]);
+      }
+      if (p[i].status==="visible") {
+        this.marker(atDepth(c,p[i].p,planeDepth),color,"p"+id,"p"+suffix,.070,[7,5]);
+      }
+    }
+    if (layers.candidates) for (const item of candidates) {
+      if (length(subtract(item.X,X))>.15) this.marker(item.X,item.color,"candidate"+item.label,item.label,.071);
+    }
+    const cube = objectVertices(X);
+    this.solid(cube,BOX_FACES,"#e77925","X");
+    for (const [a,b] of BOX_EDGES) this.line([cube[a],cube[b]],"#9a480f","X",.68);
+    this.label(add(X,[.18,-.45,0]),"X",COLORS.object,[4,-5]);
+    this.render();
+  }
+
+  activeCamera() {
+    const i = this.view === "camera1" ? 0 : this.view === "camera2" ? 1 : -1;
+    return i >= 0 && this.model ? this.firstPerson : this.orbit;
+  }
+
+  render() {
+    if (!this.width || !this.height) return;
+    const camera = this.activeCamera();
+    const cameraIndex = this.view === "camera1" ? 0 : 1;
+    let width = this.width, height = this.height, left = 0, bottom = 0;
+    if (camera === this.firstPerson) {
+      const c = this.model.cameras[cameraIndex], n = .065, f = 150;
+      const forward = fromCamera(c,[0,0,1]);
+      camera.position.copy(three(c.C));
+      camera.up.copy(three(subtract(fromCamera(c,[0,-1,0]),c.C)));
+      camera.lookAt(three(forward));
+      camera.projectionMatrix.makePerspective(-c.cx*n/c.fx, (c.width-c.cx)*n/c.fx,
+        c.cy*n/c.fy, -(c.height-c.cy)*n/c.fy,n,f);
+      camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+      const fit = Math.min(width/c.width,height/c.height);
+      width = c.width*fit;
+      height = c.height*fit;
+      left = (this.width-width)/2;
+      bottom = (this.height-height)/2;
+    }
+    this.viewBounds = {width,height,left,bottom};
+    this.renderer.setViewport(0,0,this.width,this.height);
+    this.renderer.clear();
+    this.renderer.setViewport(left,bottom,width,height);
+    this.renderer.render(this.scene,camera);
+    for (const {element, position, offset} of this.markers) {
+      const p = position.clone().project(camera);
+      const visible = p.z<1 && p.z>-1 && Math.abs(p.x)<.97 && Math.abs(p.y)<.93;
+      element.hidden = !visible;
+      if (visible) element.style.transform = 'translate('+[
+        left + (p.x+1)*width/2+offset[0], bottom + (1-p.y)*height/2+offset[1],
+      ].map(n=>n+"px").join(",") + ')';
+    }
+  }
+
+  pointerRay(event) {
+    const rect = this.canvas.getBoundingClientRect();
+    const {width,height,left,bottom} = this.viewBounds;
+    const x = (event.clientX-rect.left-left)/width*2-1;
+    const y = 1-(event.clientY-rect.top-bottom)/height*2;
+    const camera = this.activeCamera();
+    this.raycaster.setFromCamera(new T.Vector2(x,y),camera);
+    return this.raycaster;
+  }
+
+  bindPointers() {
+    const isDragHandle = key => ["X","c1","c2"].includes(key);
+    let held = null;
+    this.canvas.addEventListener("pointerdown",event => {
+      if (event.button!==0 || event.shiftKey || !this.model || !this.viewBounds) return;
+      const ray = this.pointerRay(event);
+      const hits = ray.intersectObjects(this.dynamic.children);
+      const hit = hits.find(h=>isDragHandle(h.object.userData.key)) || hits.find(h=>h.object.userData.key);
+      if (!hit) return;
+      const key = hit.object.userData.key;
+      const object = key==="X" ? this.model.X : key==="c1" ? this.model.cameras[0].C : this.model.cameras[1].C;
+      const draggable = isDragHandle(key) && this.onDrag(key,null);
+      held = {key, started:[event.clientX,event.clientY], draggable};
+      if (!draggable) return;
+      const point = three(object);
+      held.plane = new T.Plane().setFromNormalAndCoplanarPoint(this.activeCamera().getWorldDirection(new T.Vector3()),point);
+      const start = ray.ray.intersectPlane(held.plane,new T.Vector3());
+      held.offset = start ? point.clone().sub(start) : new T.Vector3();
+      this.controls.enabled = false;
+      this.canvas.style.cursor = "grabbing";
+      this.canvas.setPointerCapture(event.pointerId);
+    },true);
+    this.canvas.addEventListener("pointermove",event => {
+      if (!held?.draggable || Math.hypot(event.clientX-held.started[0],event.clientY-held.started[1])<3) return;
+      const point = this.pointerRay(event).ray.intersectPlane(held.plane,new T.Vector3());
+      if (point) this.onDrag(held.key,world(point.add(held.offset)));
+    });
+    const release = event => {
+      if (event.type==="pointerup" && held && Math.hypot(event.clientX-held.started[0],event.clientY-held.started[1])<5) {
+        this.onSelect(held.key);
+      }
+      held = null;
+      this.controls.enabled = !this.view.startsWith("camera");
+      this.canvas.style.cursor = "";
+    };
+    this.canvas.addEventListener("pointerup",release);
+    this.canvas.addEventListener("pointercancel",release);
+    this.canvas.addEventListener("keydown",event => {
+      if (!this.controls.enabled || !["ArrowRight","ArrowLeft","ArrowUp","ArrowDown","+","-","="].includes(event.key)) return;
+      event.preventDefault();
+      const vector = this.orbit.position.clone().sub(this.controls.target);
+      const spherical = new T.Spherical().setFromVector3(vector);
+      if (event.key==="ArrowLeft") spherical.theta -= .14;
+      if (event.key==="ArrowRight") spherical.theta += .14;
+      if (event.key==="ArrowUp") spherical.phi -= .12;
+      if (event.key==="ArrowDown") spherical.phi += .12;
+      if (["-","+","="].includes(event.key)) spherical.radius *= event.key==="-" ? 1.1 : .91;
+      this.orbit.position.copy(this.controls.target).add(vector.setFromSpherical(spherical.makeSafe()));
+      this.controls.update();
+    });
+  }
+}
